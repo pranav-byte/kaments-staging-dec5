@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { FileText, Link2, ImagePlus, X, ShieldAlert, Loader2, BarChart3, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -83,11 +83,14 @@ const PollEditor = ({ options, setOptions, days, setDays }) => (
 );
 
 export default function CreatePost() {
-  const { communities } = useMe();
+  const { communities, refreshCommunities } = useMe();
   const [params] = useSearchParams();
   const nav = useNavigate();
   const joined = communities.filter((c) => c.joined);
   const [community, setCommunity] = useState(params.get("community") || "");
+  const selectedCommunity = joined.find((c) => c.name === community);
+  const postingRestricted = communities.find((c) => c.name === community)?.owner_mode_blocks_posting;
+  useEffect(() => { refreshCommunities(); }, [refreshCommunities]);
   const [kind, setKind] = useState("text");
   const [f, setF] = useState({ title: "", body: "", url: "", flair: "" });
   const [media, setMedia] = useState([]);
@@ -98,6 +101,7 @@ export default function CreatePost() {
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const submit = async () => {
+    if (!selectedCommunity || postingRestricted) return;
     setBusy(true); setDup(null);
     try {
       const { data } = await api.post("/posts", { community, ...f, url: kind === "link" ? f.url : "", media_ids: kind === "media" ? media.map((m) => m.id) : [],
@@ -106,6 +110,7 @@ export default function CreatePost() {
     } catch (e) {
       const d = e?.response?.data?.detail;
       if (e?.response?.status === 409 && d?.post_id) setDup(d); else toast.error(errMsg(e));
+      if (e?.response?.status === 403) refreshCommunities();
     }
     setBusy(false);
   };
@@ -118,8 +123,14 @@ export default function CreatePost() {
           <label className="label-k">Community</label>
           <select className="input-brut" value={community} onChange={(e) => setCommunity(e.target.value)} data-testid="create-post-community-select">
             <option value="">Choose a community you've joined</option>
-            {joined.map((c) => <option key={c.id} value={c.name}>k/{c.name}</option>)}
+            {community && !selectedCommunity && <option value={community} disabled>k/{community}</option>}
+            {joined.map((c) => (
+              <option key={c.id} value={c.name} disabled={c.owner_mode_blocks_posting}>
+                k/{c.name}{c.owner_mode_blocks_posting ? " (owner mode)" : ""}
+              </option>
+            ))}
           </select>
+          {postingRestricted && <p className="text-sm mt-2 text-[var(--k-muted)]">Owner mode is on. Only the community owner and moderators can post.</p>}
           {!joined.length && <p className="text-sm mt-2 text-[var(--k-muted)]">You need to <Link to="/communities" className="underline font-semibold">join a community</Link> before posting.</p>}
         </div>
         <div className="inline-flex p-1 rounded-full border-2 border-[var(--k-edge)] bg-[var(--k-card)] flex-wrap">
@@ -143,7 +154,7 @@ export default function CreatePost() {
               {FLAIRS.map((x) => <option key={x} value={x}>{x || "No flair"}</option>)}
             </select>
           </div>
-          <button className="btn-lime" disabled={busy || !community || f.title.trim().length < 3 || (kind === "poll" && !pollReady)} onClick={submit} data-testid="create-post-submit">{busy ? "Posting..." : "Post"}</button>
+          <button className="btn-lime" disabled={busy || !selectedCommunity || postingRestricted || f.title.trim().length < 3 || (kind === "poll" && !pollReady)} onClick={submit} data-testid="create-post-submit">{busy ? "Posting..." : "Post"}</button>
         </div>
         {dup && (
           <div className="flex gap-3 rounded-xl border-2 border-[var(--k-edge)] bg-[#FFE9A8] p-4 shadow-[3px_3px_0_var(--k-shadow)]" data-testid="duplicate-post-alert">

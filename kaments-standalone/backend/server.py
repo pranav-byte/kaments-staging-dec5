@@ -252,6 +252,14 @@ def is_owner(member: Optional[dict], community: dict) -> bool:
 def is_mod(member: Optional[dict], community: dict) -> bool:
     return is_owner(member, community) or (bool(member) and member["user_id"] in community.get("moderators", []))
 
+def owner_mode_blocks_posting(member: Optional[dict], community: dict) -> bool:
+    if not community.get("owner_mode"):
+        return False
+    return not member or (
+        member["user_id"] != community.get("owner_id")
+        and member["user_id"] not in community.get("moderators", [])
+    )
+
 def team_query(uid: str) -> dict:
     return {"$or": [{"moderators": uid}, {"owner_id": uid}], "archived": {"$ne": True}}
 
@@ -262,6 +270,8 @@ async def enrich_communities(items: list, member: Optional[dict]):
     for c in items:
         c["joined"] = c["id"] in joined
         c["is_owner"] = bool(member and c.get("owner_id") == member["user_id"])
+        c.setdefault("owner_mode", False)
+        c["owner_mode_blocks_posting"] = owner_mode_blocks_posting(member, c)
     return items
 
 class ModIn(BaseModel):
@@ -433,6 +443,8 @@ async def decorate_polls(posts, member):
 @api.post("/posts")
 async def create_post(body: PostIn, member: dict = Depends(current_member)):
     c = await community_by_name(body.community)
+    if owner_mode_blocks_posting(member, c):
+        raise HTTPException(403, "Owner mode is on. Only the community owner and moderators can post.")
     if not await db.memberships.find_one({"user_id": member["user_id"], "community_id": c["id"]}):
         raise HTTPException(403, "Join the community to post")
     if await db.bans.find_one({"community_id": c["id"], "user_id": member["user_id"]}):
@@ -874,6 +886,20 @@ async def put_rules(name: str, body: RulesIn, member: dict = Depends(current_mem
 
 class AppearanceIn(BaseModel):
     color: str
+
+class OwnerModeIn(BaseModel):
+    enabled: bool
+
+@api.put("/communities/{name}/owner-mode")
+async def put_owner_mode(name: str, body: OwnerModeIn, member: dict = Depends(current_member)):
+    c = await community_by_name(name)
+    result = await db.communities.update_one(
+        {"id": c["id"], "owner_id": member["user_id"], "archived": {"$ne": True}},
+        {"$set": {"owner_mode": body.enabled}},
+    )
+    if not result.matched_count:
+        raise HTTPException(403, "Only the community owner can change owner mode")
+    return {"owner_mode": body.enabled}
 
 @api.put("/communities/{name}/appearance")
 async def put_appearance(name: str, body: AppearanceIn, member: dict = Depends(current_member)):
