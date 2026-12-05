@@ -1,0 +1,74 @@
+# Kaments
+
+The original Kaments React frontend and FastAPI community app, with
+email/password authentication, MongoDB Atlas, and Cloudflare R2.
+
+## Deploy on Render
+
+Upload this directory to a GitHub repository. The folders `backend` and
+`frontend` and the file `render-build.sh` should appear at the repository root.
+
+Create one **Python Web Service** on Render and select that repository.
+
+| Setting | Value |
+| --- | --- |
+| Root Directory | Leave blank |
+| Build Command | `bash render-build.sh` |
+| Start Command | `python -m uvicorn backend.server:app --host 0.0.0.0 --port "$PORT"` |
+| Health Check Path | `/healthz` |
+
+Add these variables in Render's **Environment** tab.
+
+| Name | Value |
+| --- | --- |
+| `MONGO_URL` | Atlas Drivers connection string with your rotated password |
+| `DB_NAME` | `kaments` |
+| `R2_BUCKET_NAME` | `kaments-storage` |
+| `R2_ENDPOINT_URL` | `https://4cab4c67bb54a3086e9e7e051bfec713.r2.cloudflarestorage.com` |
+| `R2_ACCESS_KEY_ID` | Your R2 token's access key ID |
+| `R2_SECRET_ACCESS_KEY` | Your R2 token's secret access key |
+| `ADMIN_EMAIL` | Email for the first administrator account |
+| `ADMIN_INITIAL_PASSWORD` | Private 10–128 character password for the first administrator |
+| `APP_ENV` | `live` |
+
+Give your Atlas database user read/write access to `kaments`. Add your Render
+service's outbound IP ranges to the Atlas project's IP Access List. Use a
+bucket-scoped R2 token with Object Read & Write permissions.
+
+FastAPI serves the React build and API from the same Render URL, so leave
+`REACT_APP_BACKEND_URL` unset. The backend provisions the first admin account
+when the admin variables are present. After signing in successfully, remove
+`ADMIN_INITIAL_PASSWORD` from Render and keep `ADMIN_EMAIL` set.
+
+## Test the temporary Render URL
+
+1. Open the homepage and check that the original feed and logo load.
+2. Sign in as admin, then use a private browser window to register a test user.
+3. Open a community, publish a post, and add a comment. Reload the post link in
+   another tab.
+4. Upload an image and reopen the post to confirm that R2 is working.
+
+Use a fresh database for testing. Local account registration does not link old
+accounts or import passwords. Email verification and password reset are not
+part of this version.
+
+## Test direct messages
+
+Sign in with two accounts in separate browser windows. From the first account,
+open the second user's profile, choose **Message**, then **Request DM**. Open
+**Messages** from the second account and accept the request. Both users can now
+send text messages. Block either account from the conversation page and confirm
+that neither can send messages. Unblocking allows a new request. The other user
+must accept it before messaging can resume. Existing messages remain visible to
+the two participants. The feature uses MongoDB transactions, which require
+Atlas or a MongoDB replica set for local testing.
+
+## Test post appeals
+
+Remove a test post from the moderator dashboard. As the author, open the post
+from the removal notification or your profile's **Removed posts** tab and
+submit an appeal. As an admin, open **Admin dashboard → Post appeals**, review
+the post, removal reason and appeal, then choose **Restore post** or **Uphold
+removal**. The author receives a notification and can see the decision on the
+post. Use a second post to check the other outcome. The app allows one appeal
+per removal. After the team upholds a removal, only admins can override it.

@@ -1,0 +1,174 @@
+@import url('https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@500,700,800,900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+    --lime: #CCFF00;
+    --lime-hover: #B8E600;
+    --k-cream: #F6F3EB;
+    --k-glass: rgba(246, 243, 235, 0.92);
+    --k-paper: #FFFDF9;
+    --k-card: #FFFFFF;
+    --k-ink: #111111;
+    --k-on-ink: #FFFFFF;
+    --k-edge: #111111;
+    --k-shadow: #111111;
+    --k-muted: #5b5b55;
+    --k-body: #3d3d38;
+    --k-line: #e6e0d2;
+    --k-hover: #E8FF8C;
+    --k-green: #4a7a00;
+    --k-win: #CCFF00;
+    color-scheme: light;
+}
+
+.dark {
+    --k-cream: #12120F;
+    --k-glass: rgba(18, 18, 15, 0.9);
+    --k-paper: #1E1E1A;
+    --k-card: #1A1A17;
+    --k-ink: #F2EFE6;
+    --k-on-ink: #111111;
+    --k-edge: #57544B;
+    --k-shadow: #4A473F;
+    --k-muted: #A8A497;
+    --k-body: #D6D2C6;
+    --k-line: #2F2E29;
+    --k-hover: #2A3311;
+    --k-green: #B8F000;
+    --k-win: #3F5200;
+    color-scheme: dark;
+}
+
+body {
+    margin: 0;
+    font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: var(--k-cream);
+    color: var(--k-ink);
+    -webkit-font-smoothing: antialiased;
+    transition: background-color .2s ease, color .2s ease;
+}
+
+.dark .bg-\[\#CCFF00\], .dark .bg-\[\#E8FF8C\], .dark .bg-\[\#FFD3C7\], .dark .bg-\[\#FFE9A8\],
+.dark .bg-\[\#F4FFD1\], .dark .bg-\[\#FFF1EC\], .dark .hover\:bg-\[\#CCFF00\]:hover { color: #111; }
+.dark .bg-\[\#CCFF00\] .text-\[var\(--k-muted\)\], .dark .bg-\[\#CCFF00\] .eyebrow,
+.dark .bg-\[\#E8FF8C\] .text-\[var\(--k-muted\)\] { color: #3d3d38; }
+.dark .text-\[\#b3261e\] { color: #FF8A7A; }
+.dark .ring-\[\#111\]\/30 { --tw-ring-color: rgba(242, 239, 230, .6); }
+.dark .bg-\[\#FFF1EC\] { background: #2A1C18 !important; color: var(--k-ink); }
+.chip[class*="bg-[var(--k-card)]"] { color: var(--k-ink); }
+.dark [class*="!bg-[#CCFF00]"], .dark [class*="!bg-[#FFD3C7]"], .dark [class*="!bg-[#FFE9A8]"] { color: #111; }
+.dark .bg-\[\#F4FFD1\] { background: #232B0C !important; color: var(--k-ink); }
+
+::selection { background: var(--lime); color: var(--ink); }
+
+h1, h2, h3, .font-display { font-family: 'Cabinet Grotesk', 'Outfit', sans-serif; }
+.font-mono-k { font-family: 'IBM Plex Mono', monospace; }
+
+@layer base {
+    :root {
+        --background: 43 38% 94%;
+        --foreground: 0 0% 7%;
+        --card: 0 0% 100%;
+        --card-foreground: 0 0% 7%;
+        --popover: 40 100% 99%;
+        --popover-foreground: 0 0% 7%;
+        --primary: 0 0% 7%;
+        --primary-foreground: 0 0% 98%;
+        --secondary: 40 30% 89%;
+        --secondary-foreground: 0 0% 7%;
+        --muted: 40 30% 89%;
+        --muted-foreground: 60 3% 35%;
+        --accent: 72 100% 50%;
+        --accent-foreground: 0 0% 7%;
+        --destructive: 0 75% 52%;
+        --destructive-foreground: 0 0% 98%;
+        --border: 0 0% 7%;
+        --input: 0 0% 7%;
+        --ring: 72 100% 45%;
+        --radius: 0.9rem;
+    }
+    .dark {
+        --background: 60 9% 6%;
+        --foreground: 45 25% 93%;
+        --card: 60 7% 10%;
+        --card-foreground: 45 25% 93%;
+        --popover: 60 7% 11%;
+        --popover-foreground: 45 25% 93%;
+        --primary: 45 25% 93%;
+        --primary-foreground: 0 0% 7%;
+        --secondary: 60 5% 16%;
+        --secondary-foreground: 45 25% 93%;
+        --muted: 60 5% 16%;
+        --muted-foreground: 45 8% 63%;
+        --accent: 72 100% 50%;
+        --accent-foreground: 0 0% 7%;
+        --border: 45 5% 32%;
+        --input: 45 5% 32%;
+    }
+}
+
+@layer base {
+    * { @apply border-border; }
+    body { @apply bg-background text-foreground; }
+}
+
+@layer components {
+    .card-brut { @apply bg-[var(--k-card)] border-2 border-[var(--k-edge)] rounded-2xl shadow-[4px_4px_0px_var(--k-shadow)]; }
+    .card-flat { @apply bg-[var(--k-card)] border-2 border-[var(--k-edge)] rounded-2xl; }
+    .btn-lime {
+        @apply inline-flex items-center justify-center gap-2 bg-[#CCFF00] text-[#111] font-semibold border-2 border-[var(--k-edge)] rounded-full px-5 py-2 shadow-[3px_3px_0px_var(--k-shadow)];
+        transition: transform .15s ease, box-shadow .15s ease, background-color .15s ease;
+    }
+    .btn-lime:hover { transform: translate(1px, 1px); box-shadow: 2px 2px 0 var(--k-shadow); background: var(--lime-hover); }
+    .btn-lime:active { transform: translate(3px, 3px); box-shadow: none; }
+    .btn-lime:disabled { opacity: .5; pointer-events: none; }
+    .btn-ink {
+        @apply inline-flex items-center justify-center gap-1.5 bg-[var(--k-ink)] text-[var(--k-on-ink)] font-semibold border-2 border-[var(--k-ink)] rounded-full px-4 py-1.5 text-sm;
+        transition: background-color .15s ease, transform .15s ease;
+    }
+    .btn-ink:hover { opacity: .88; transform: translateY(-1px); }
+    .btn-ink:disabled { opacity: .5; pointer-events: none; }
+    .btn-ghost {
+        @apply inline-flex items-center justify-center gap-1.5 bg-[var(--k-card)] text-[var(--k-ink)] font-semibold border-2 border-[var(--k-edge)] rounded-full px-4 py-1.5 text-sm;
+        transition: background-color .15s ease, transform .15s ease;
+    }
+    .btn-ghost:hover { background: var(--k-hover); }
+    .btn-ghost:disabled { opacity: .5; pointer-events: none; }
+    .input-brut {
+        @apply w-full bg-[var(--k-card)] text-[var(--k-ink)] border-2 border-[var(--k-edge)] rounded-xl px-4 py-2.5 text-sm outline-none placeholder:text-[#8a877e];
+        transition: box-shadow .15s ease;
+    }
+    .input-brut:focus { box-shadow: 3px 3px 0 var(--lime), 3px 3px 0 2px var(--k-shadow); }
+    .label-k { @apply block text-xs font-bold uppercase tracking-[0.18em] text-[var(--k-ink)] mb-2; }
+    .eyebrow { @apply text-[11px] font-bold uppercase tracking-[0.22em] text-[var(--k-muted)]; }
+    .hl { @apply inline-block bg-[#CCFF00] text-[#111] border-2 border-[var(--k-edge)] rounded-lg px-2 shadow-[3px_3px_0px_var(--k-shadow)]; }
+    .chip { @apply inline-flex items-center gap-1 rounded-full border-2 border-[var(--k-edge)] px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wider bg-[#E8FF8C] text-[#111]; }
+    .tab-k { @apply px-4 py-1.5 rounded-full text-sm font-semibold; transition: background-color .15s ease, color .15s ease; }
+    .tab-k[data-active="true"] { @apply bg-[var(--k-ink)] text-[var(--k-on-ink)]; }
+    .tab-k[data-active="false"]:hover { @apply bg-[var(--k-hover)]; }
+}
+
+.page-bg { background: color-mix(in srgb, var(--k-tint, var(--k-cream)) 18%, var(--k-cream)); transition: background-color .3s ease; }
+.dark .page-bg { background: color-mix(in srgb, var(--k-tint, var(--k-cream)) 12%, var(--k-cream)); }
+
+.fade-up { animation: fadeUp .45s ease both; }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+.thin-scroll::-webkit-scrollbar { width: 6px; }
+.thin-scroll::-webkit-scrollbar-thumb { background: var(--k-edge); border-radius: 6px; }
+
+@layer base {
+    [data-debug-wrapper="true"] { display: contents !important; }
+    [data-debug-wrapper="true"] > * {
+        margin-left: inherit; margin-right: inherit; margin-top: inherit; margin-bottom: inherit;
+        padding-left: inherit; padding-right: inherit; padding-top: inherit; padding-bottom: inherit;
+        column-gap: inherit; row-gap: inherit; gap: inherit;
+        border-left-width: inherit; border-right-width: inherit; border-top-width: inherit; border-bottom-width: inherit;
+        border-left-style: inherit; border-right-style: inherit; border-top-style: inherit; border-bottom-style: inherit;
+        border-left-color: inherit; border-right-color: inherit; border-top-color: inherit; border-bottom-color: inherit;
+    }
+}

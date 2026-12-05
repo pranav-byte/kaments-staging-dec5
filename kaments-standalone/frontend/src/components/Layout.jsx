@@ -1,0 +1,50 @@
+import { Navigate, Outlet, useLocation } from "react-router-dom";
+import { useMe } from "@/context/MeContext";
+import { useEffect, useState } from "react";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import Header from "@/components/Header";
+import Sidebar from "@/components/Sidebar";
+import RightRail from "@/components/RightRail";
+import MobileNav from "@/components/MobileNav";
+
+export default function Layout() {
+  const [open, setOpen] = useState(false);
+  const loc = useLocation();
+  useEffect(() => { setOpen(false); window.scrollTo(0, 0); }, [loc.pathname]);
+  const { me } = useMe();
+  const wide = loc.pathname.startsWith("/admin") || loc.pathname.startsWith("/mod");
+  if (me && me.username_set === false && loc.pathname !== "/welcome") return <Navigate to="/welcome" replace />;
+  if (loc.pathname === "/welcome") return (
+    <div className="min-h-screen page-bg">
+      <Header onMenu={() => {}} minimal />
+      <main className="max-w-[1500px] mx-auto px-4 sm:px-6 lg:px-10 py-10 flex justify-center"><Outlet /></main>
+    </div>
+  );
+  return (
+    <div className="min-h-screen page-bg">
+      <Header onMenu={() => setOpen(true)} />
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetContent side="left" className="bg-[var(--k-cream)] border-r-2 border-[var(--k-edge)] w-[290px] overflow-y-auto">
+          <SheetTitle className="sr-only">Navigation</SheetTitle>
+          <Sidebar />
+        </SheetContent>
+      </Sheet>
+      <div className="max-w-[1500px] mx-auto px-4 sm:px-6 lg:px-10 py-8 flex gap-8">
+        <aside className="hidden lg:block w-[280px] shrink-0">
+          <div className="sticky top-[96px] max-h-[calc(100vh-110px)] overflow-y-auto thin-scroll pr-3">
+            <Sidebar />
+          </div>
+        </aside>
+        <main className="flex-1 min-w-0 pb-20 lg:pb-0">
+          <Outlet />
+        </main>
+        {!wide && (
+          <aside className="hidden xl:block w-[340px] shrink-0">
+            <div className="sticky top-[96px] max-h-[calc(100vh-110px)] overflow-y-auto thin-scroll pr-2 pb-2"><RightRail /></div>
+          </aside>
+        )}
+      </div>
+      <MobileNav />
+    </div>
+  );
+}

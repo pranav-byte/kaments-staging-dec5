@@ -1,0 +1,202 @@
+{
+  "project_name": "Kaments - Neo-Brutalist Community Social Platform",
+  "design_archetype": "Pastel & Neo-Brutalist High-Contrast Utility (Cream #FBF7EE & Electric Highlighter Green #CCFF00 / #D7FF3B with Stark Obsidian Black #0D0D0D)",
+  "vibe": "Tactile, playful yet razor-sharp modern Reddit alternative with crisp solid offset drop-shadows (neo-brutalism 2.0), pill-shaped interactive triggers, and high-legibility social typography",
+  "theme": {
+    "default_mode": "light",
+    "cream_palette": {
+      "page_background": "#F6F3EB",
+      "surface_card": "#FFFFFF",
+      "surface_elevated": "#FFFDF9",
+      "sidebar_background": "#F6F3EB",
+      "header_background": "#F6F3EB",
+      "border_default": "#121212"
+    },
+    "highlighter_palette": {
+      "brand_green": "#CCFF00",
+      "brand_green_hover": "#B8E600",
+      "brand_green_glow": "rgba(204, 255, 0, 0.4)",
+      "accent_mint": "#E8FF8C",
+      "text_dark_on_green": "#0B0E02"
+    },
+    "neutral_palette": {
+      "black_main": "#111111",
+      "charcoal": "#222222",
+      "subtext_muted": "#555555",
+      "border_stroke": "#121212",
+      "border_muted": "#E2DDD2",
+      "cream_chip_bg": "#EDE7DA"
+    }
+  },
+  "logo_and_reference": {
+    "logo_url": "frontend/src/assets/kaments-logo.png",
+    "logo_spec": "Highlighter neon-green cursive script 'kaments' with strong 2px black outline, placed inside a pill or offset container with 2px solid border and shadow-[2px_2px_0px_#111111]"
+  },
+  "typography": {
+    "headings_font": "Cabinet Grotesk, Outfit, system-ui, sans-serif",
+    "headings_style": "font-black tracking-tight text-neutral-950 uppercase-or-heavy",
+    "body_font": "Outfit, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif",
+    "accent_mono": "IBM Plex Mono, JetBrains Mono, monospace (for aura counts, time badges, tags, karma replacement)",
+    "scale": {
+      "h1_hero": "text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight",
+      "h2_feed_title": "text-2xl sm:text-3xl font-extrabold tracking-tight",
+      "h3_card_title": "text-lg sm:text-xl font-bold leading-snug",
+      "body": "text-sm sm:text-base leading-relaxed text-[#222222]",
+      "caption_metadata": "text-xs font-semibold tracking-wide text-[#666666]",
+      "chip_badge": "text-xs font-black uppercase tracking-wider"
+    }
+  },
+  "surface_and_elevation_rules": {
+    "neo_brutalist_shadow": "box-shadow: 3px 3px 0px #111111; border: 2px solid #111111; rounded-2xl or rounded-xl",
+    "button_primary_shadow": "bg-[#CCFF00] text-[#111111] font-bold border-2 border-[#111111] shadow-[2px_2px_0px_#111111] hover:translate-x-[1px] hover:translate-y-[1px] hover:shadow-[1px_1px_0px_#111111] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all duration-150",
+    "button_black_shadow": "bg-[#111111] text-[#FFFFFF] font-bold border-2 border-[#111111] shadow-[2px_2px_0px_rgba(0,0,0,0.25)] hover:bg-[#222222] transition-colors rounded-full px-4 py-1.5 text-xs",
+    "card_post_container": "bg-white border-2 border-[#111111] rounded-2xl p-5 shadow-[4px_4px_0px_#111111] hover:shadow-[5px_5px_0px_#111111] transition-shadow",
+    "pill_highlight_box": "inline-block bg-[#CCFF00] text-[#111111] px-2.5 py-0.5 rounded-md border-2 border-[#111111] shadow-[2px_2px_0px_#111111] font-black"
+  },
+  "layout_architecture": {
+    "desktop_grid": "3-column responsive layout: Left Sidebar (col-span-2.5 ~ w-64), Center Main Feed (col-span-6.5 ~ flex-1 max-w-2xl), Right Sidebar (col-span-3 ~ w-80)",
+    "container_max_width": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6",
+    "header": {
+      "fixed_sticky": "sticky top-0 z-40 bg-[#F6F3EB]/95 backdrop-blur-md border-b-2 border-[#111111] px-4 lg:px-8 py-3",
+      "elements": [
+        "Brand Logo pill with neon green script 'kaments'",
+        "Center Search Bar: rounded-full bg-white border-2 border-[#111111] px-4 py-2 text-sm shadow-[2px_2px_0px_#111111] focus:ring-2 focus:ring-[#CCFF00] w-full max-w-md",
+        "Right Action Bar: '+ Create' neon button (border-2 border-black shadow-[2px_2px_0px_#111])",
+        "Notifications Bell with neon badge count",
+        "User Profile Chip with avatar, username, and highlighted Aura pill (+1,420 Aura)"
+      ]
+    },
+    "left_navigation": {
+      "bg": "bg-[#F6F3EB] rounded-2xl border-2 border-[#111111] p-4 shadow-[3px_3px_0px_#111111]",
+      "sections": [
+        "Main navigation: 'Home' (active state: high-voltage green background pill with black icon and font-bold text), 'Explore', 'Popular'",
+        "Actions: '+ Request Community' (launches modal to submit community for admin approval)",
+        "Moderation shortcut: 'Mod Queue / Dashboard' (for active moderators), 'Admin Portal' (for admin users)",
+        "YOUR COMMUNITIES: expandable list of joined communities with mini icon + unread marker",
+        "ALL COMMUNITIES: curated list with colorful avatar pills (k/webdev, k/design, k/technews, k/askkaments, k/startups)"
+      ]
+    },
+    "feed_center": {
+      "hero_title": "Your feed — with 'feed' encapsulated in neon green bordered badge: 'Your <span class=\"bg-[#CCFF00] border-2 border-black shadow-[2px_2px_0px_#111] px-2 py-0.5 rounded-lg\">feed</span>'",
+      "sort_tabs": "Hot / New / Top segmented pill container with 2px black border, active item in dark Obsidian (#111) text-white, inactive in cream/transparent with hover state",
+      "quick_composer": "Post news or a video to kaments... clickable card trigger styled with rounded-2xl border-2 border-black bg-white p-4 shadow-[3px_3px_0px_#111111] flex items-center gap-3 cursor-pointer",
+      "post_cards": "Neo-brutalist cards featuring vote spine (-1/0/+1 Aura upvote/downvote counter), community tag 'k/webdev', author, time ago, flair pills ('NEWS', 'DISCUSSION', 'SHOWCASE'), title, media preview (code snippet, high-res tech photo, link chip), comment count, share, report button",
+      "duplicate_prevention_notice": "48h Duplicate Post Protection badge inside composer to enforce rule"
+    },
+    "right_sidebar": {
+      "trending_communities_card": {
+        "header": "bg-[#CCFF00] border-b-2 border-[#111111] p-4 font-black uppercase tracking-wider flex items-center justify-between text-[#111111]",
+        "body": "Numbered 01 to 05/10 list of top communities with members count, growth badge, and quick 'Join' black pill button with white text",
+        "container": "rounded-2xl border-2 border-[#111111] bg-white overflow-hidden shadow-[3px_3px_0px_#111111]"
+      },
+      "aura_and_moderator_election_widget": {
+        "title": "Quarterly Mod Elections",
+        "description": "Every 3 months, top 3 community-voted candidates take the moderator seats. Next election begins in 18 days. Qualifications: 30+ active days, 500+ Aura, 0 infractions.",
+        "cta": "View Candidates & Nominate"
+      }
+    }
+  },
+  "key_features_and_flows": {
+    "community_request_system": {
+      "rule": "Users cannot directly create communities. Must submit a request form with Name, Description, Topic Category, and Initial Moderation Plan.",
+      "admin_action": "Admin Dashboard has pending requests list with 'Approve' (creates community) and 'Reject' (with reason note)."
+    },
+    "moderator_election_system": {
+      "rule": "No community owners exist; max 3 moderators per community. Every 3 months an election occurs. Candidates qualify via: Active Days >= 30, Aura Score >= 500, Clean Behavioral History.",
+      "ui": "Community Election Tab displaying verified candidates, candidate election manifesto, current vote counts, and an active 'Vote Candidate' trigger."
+    },
+    "aura_reputation_system": {
+      "concept": "Replaces Karma with Aura Reputation. Displayed on profiles, author badges, and leaderboards. Upvoting adds Aura (+10 on post upvote, +5 on comment upvote).",
+      "privacy_controls": "User profile settings must include independent privacy toggles: 'Public / Private Post History' and 'Public / Private Comment History'."
+    },
+    "duplicate_post_guard": {
+      "rule": "Prevent duplicate links/titles within the same community for 48 hours. Composer validates and throws friendly neo-brutalist alert with timestamp of existing post if matched."
+    },
+    "admin_dashboard": {
+      "routes": "/admin or tab switcher inside app",
+      "sections": [
+        "Community Creation Requests (Approve / Reject with feedback)",
+        "User Management & Role Assignment (Member, Moderator, Admin)",
+        "Community Registry & Force Election Trigger",
+        "Platform Aura & Infraction Audit"
+      ]
+    },
+    "moderator_dashboard": {
+      "routes": "/moderator or community mod-tools modal",
+      "sections": [
+        "Reported Content Queue (Posts & Comments flagged for spam/harassment)",
+        "Removal actions with predefined violation tags",
+        "Community Settings & Banner/Icon customization",
+        "Election Candidate Verification status"
+      ]
+    }
+  },
+  "image_assets": {
+    "logo": "frontend/src/assets/kaments-logo.png",
+    "user_avatars": [
+      {
+        "url": "https://images.unsplash.com/photo-1740252117027-4275d3f84385?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MDV8MHwxfHNlYXJjaHwzfHxtb2Rlcm4lMjB0ZWNoJTIwY29tbXVuaXR5JTIwYXZhdGFyfGVufDB8fHx8MTc5NjI4Nzc3Nnww&ixlib=rb-4.1.0&q=85",
+        "description": "Tech creator avatar with sunglasses for lead mod"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1740252117070-7aa2955b25f8?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MDV8MHwxfHNlYXJjaHwyfHxtb2Rlcm4lMjB0ZWNoJTIwY29tbXVuaXR5JTIwYXZhdGFyfGVufDB8fHx8MTc5NjI4Nzc3Nnww&ixlib=rb-4.1.0&q=85",
+        "description": "Community member avatar with striped shirt"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1740252117044-2af197eea287?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MDV8MHwxfHNlYXJjaHwxfHxtb2Rlcm4lMjB0ZWNoJTIwY29tbXVuaXR5JTIwYXZhdGFyfGVufDB8fHx8MTc5NjI4Nzc3Nnww&ixlib=rb-4.1.0&q=85",
+        "description": "Developer avatar with blue cap"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1740252117013-4fb21771e7ca?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MDV8MHwxfHNlYXJjaHw0fHxtb2Rlcm4lMjB0ZWNoJTIwY29tbXVuaXR5JTIwYXZhdGFyfGVufDB8fHx8MTc5NjI4Nzc3Nnww&ixlib=rb-4.1.0&q=85",
+        "description": "Community candidate avatar with backwards cap"
+      }
+    ],
+    "post_content_previews": [
+      {
+        "url": "https://images.unsplash.com/photo-1542831371-29b0f74f9713?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzNzl8MHwxfHNlYXJjaHwzfHx0ZWNoJTIwY29kaW5nJTIwc2NyZWVufGVufDB8fHx8MTc5NjI4Nzc4MHww&ixlib=rb-4.1.0&q=85",
+        "description": "Code snippet showcase for k/webdev post"
+      },
+      {
+        "url": "https://images.unsplash.com/photo-1488590528505-98d2b5aba04b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjAzNzl8MHwxfHNlYXJjaHwxfHx0ZWNoJTIwY29kaW5nJTIwc2NyZWVufGVufDB8fHx8MTc5NjI4Nzc4MHww&ixlib=rb-4.1.0&q=85",
+        "description": "Minimal laptop setup for k/startups hardware launch post"
+      }
+    ]
+  },
+  "required_data_test_ids": {
+    "header_logo": "data-testid=\"header-logo\"",
+    "search_input": "data-testid=\"global-search-input\"",
+    "create_post_btn": "data-testid=\"header-create-post-btn\"",
+    "user_avatar_menu": "data-testid=\"user-profile-menu-trigger\"",
+    "request_community_btn": "data-testid=\"left-nav-request-community-btn\"",
+    "community_item": "data-testid=\"community-item-{slug}\"",
+    "feed_sort_hot": "data-testid=\"feed-sort-hot\"",
+    "feed_sort_new": "data-testid=\"feed-sort-new\"",
+    "feed_sort_top": "data-testid=\"feed-sort-top\"",
+    "composer_input_trigger": "data-testid=\"quick-composer-trigger\"",
+    "composer_form": "data-testid=\"post-composer-form\"",
+    "composer_submit": "data-testid=\"post-composer-submit-btn\"",
+    "post_card": "data-testid=\"post-card-{postId}\"",
+    "upvote_btn": "data-testid=\"post-upvote-btn-{postId}\"",
+    "downvote_btn": "data-testid=\"post-downvote-btn-{postId}\"",
+    "post_comments_btn": "data-testid=\"post-comments-link-{postId}\"",
+    "comment_input": "data-testid=\"comment-composer-input\"",
+    "comment_submit": "data-testid=\"comment-submit-btn\"",
+    "trending_join_btn": "data-testid=\"trending-join-btn-{communityId}\"",
+    "admin_dashboard_nav": "data-testid=\"admin-dashboard-link\"",
+    "mod_dashboard_nav": "data-testid=\"mod-dashboard-link\"",
+    "election_tab_btn": "data-testid=\"community-election-tab\"",
+    "vote_candidate_btn": "data-testid=\"vote-candidate-btn-{candidateId}\"",
+    "profile_privacy_toggle_posts": "data-testid=\"privacy-toggle-post-history\"",
+    "profile_privacy_toggle_comments": "data-testid=\"privacy-toggle-comment-history\""
+  },
+  "instructions_to_main_agent": [
+    "Strictly follow the user choice of Cream (#F6F3EB / #FBF7EE) and Highlighter Green (#CCFF00) with 2px solid black strokes (#111111) and crisp offset drop-shadows (shadow-[3px_3px_0px_#111111]).",
+    "Never use generic centered layouts or bland standard cards. Maintain the vibrant, energetic neo-brutalist aesthetic seen in the attached screenshot.",
+    "Implement the 48h duplicate post detection logic: check both backend and frontend validation with an alert banner.",
+    "Implement the Community Creation Request flow: regular users submit requests with title/description/reason; admins approve/reject with status updates in the Admin dashboard.",
+    "Ensure max 3 moderators per community and build the 3-month Election view with criteria checks (active days >= 30, aura >= 500, behavioral history).",
+    "Replace Karma with Aura everywhere across the UI with distinct high-contrast green chips.",
+    "All interactive and key informational elements MUST include the designated data-testid attributes.",
+    "Ensure all dropdowns, sheets, modals, and sticky headers have opaque or high-blur non-transparent backgrounds to prevent bleed-through."
+  ]
+}

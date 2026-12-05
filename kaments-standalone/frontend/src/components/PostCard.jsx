@@ -1,0 +1,105 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { MessageSquare, Share2, MoreHorizontal, Flag, Trash2, ShieldX, Pin, PinOff, RotateCcw, ExternalLink, Pencil } from "lucide-react";
+import { toast } from "sonner";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { api, errMsg, mediaUrl, timeAgo } from "@/lib/api";
+import { useMe } from "@/context/MeContext";
+import { CommunityIcon } from "@/components/Icons";
+import VoteControl from "@/components/VoteControl";
+import { ReportDialog } from "@/components/ReportDialog";
+import EditPostDialog from "@/components/EditPostDialog";
+import SaveButton from "@/components/SaveButton";
+import PollBlock from "@/components/PollBlock";
+import MentionText from "@/components/MentionText";
+
+const Media = ({ media }) => (
+  <div className={`grid gap-2 mt-4 ${media.length > 1 ? "grid-cols-2" : ""}`}>
+    {media.map((m, i) => m.type === "video" ? (
+      <video key={i} src={mediaUrl(m.url)} controls preload="metadata" className="w-full max-h-[520px] rounded-xl border-2 border-[var(--k-edge)] bg-black" data-testid="post-video" />
+    ) : (
+      <img key={i} src={mediaUrl(m.url)} alt="" loading="lazy" className="w-full max-h-[520px] object-cover rounded-xl border-2 border-[var(--k-edge)]" data-testid="post-image" />
+    ))}
+  </div>
+);
+
+const PostMenu = ({ post, onChanged, onEdit }) => {
+  const { signedIn } = useMe();
+  const [report, setReport] = useState(false);
+  const item = "cursor-pointer gap-2 font-medium focus:bg-[var(--k-hover)]";
+  const mod = async (action) => {
+    const reason = action === "remove" ? window.prompt("Reason for removal (shown to the author)", "Breaks community rules") : "";
+    if (reason === null) return;
+    try { await api.post(`/mod/content/post/${post.id}/${action}`, { reason }); toast.success(`Post ${action}d`); onChanged?.(); }
+    catch (e) { toast.error(errMsg(e)); }
+  };
+  const del = async () => {
+    if (!window.confirm("Delete this post?")) return;
+    try { await api.delete(`/posts/${post.id}`); toast.success("Post deleted"); onChanged?.(); } catch (e) { toast.error(errMsg(e)); }
+  };
+  if (!signedIn) return null;
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger data-testid={`post-menu-${post.id}`} className="p-1.5 rounded-full hover:bg-[var(--k-hover)] outline-none"><MoreHorizontal size={18} /></DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="border-2 border-[var(--k-edge)] rounded-xl shadow-[3px_3px_0_var(--k-shadow)] bg-[var(--k-paper)]">
+          {!post.is_mine && <DropdownMenuItem className={item} onClick={() => setReport(true)} data-testid="post-report"><Flag size={15} />Report</DropdownMenuItem>}
+          {post.is_mine && !post.deleted && !post.removed && <DropdownMenuItem className={item} onClick={onEdit} data-testid="post-edit"><Pencil size={15} />Edit text</DropdownMenuItem>}
+          {post.is_mine && !post.deleted && <DropdownMenuItem className={item} onClick={del} data-testid="post-delete"><Trash2 size={15} />Delete</DropdownMenuItem>}
+          {post.can_moderate && (post.removed
+            ? <DropdownMenuItem className={item} onClick={() => mod("restore")} data-testid="post-mod-restore"><RotateCcw size={15} />Restore (mod)</DropdownMenuItem>
+            : <DropdownMenuItem className={item} onClick={() => mod("remove")} data-testid="post-mod-remove"><ShieldX size={15} />Remove (mod)</DropdownMenuItem>)}
+          {post.can_moderate && <DropdownMenuItem className={item} onClick={() => mod(post.pinned ? "unpin" : "pin")} data-testid="post-mod-pin">{post.pinned ? <PinOff size={15} /> : <Pin size={15} />}{post.pinned ? "Unpin" : "Pin"} (mod)</DropdownMenuItem>}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <ReportDialog open={report} onOpenChange={setReport} type="post" id={post.id} community={post.community_name} />
+    </>
+  );
+};
+
+export default function PostCard({ post: initial, full = false, onChanged, onUnsave, delay = 0 }) {
+  const nav = useNavigate();
+  const [post, setPost] = useState(initial);
+  const [editing, setEditing] = useState(false);
+  useEffect(() => setPost(initial), [initial]);
+  const link = `/k/${post.community_name}/post/${post.id}`;
+  const share = async () => {
+    await navigator.clipboard?.writeText(`${window.location.origin}${link}`).catch(() => {});
+    toast.success("Link copied");
+  };
+  return (
+    <article className="card-brut p-5 sm:p-6 fade-up hover:shadow-[6px_6px_0_var(--k-shadow)] transition-shadow" style={{ animationDelay: `${delay}ms` }} data-testid={`post-card-${post.id}`}>
+      <div className="flex items-center gap-2 text-sm flex-wrap">
+        <CommunityIcon icon={post.community_icon} color={post.community_color} size={30} />
+        <Link to={`/k/${post.community_name}`} className="font-semibold hover:underline" data-testid="post-community-link">k/{post.community_name}</Link>
+        <span className="text-[#9a968b]">•</span>
+        <Link to={`/u/${post.author_username}`} className="text-[var(--k-muted)] hover:underline" data-testid="post-author-link">u/{post.author_username}</Link>
+        <span className="text-[#9a968b]">•</span>
+        <span className="text-[var(--k-muted)]">{timeAgo(post.created_at)}</span>
+        {post.edited_at && <span className="text-[var(--k-muted)] italic" title={`Edited ${new Date(post.edited_at).toLocaleString()}`} data-testid="post-edited-label">· edited {timeAgo(post.edited_at)}</span>}
+        <span className="ml-auto flex items-center gap-2">
+          {post.pinned && <span className="chip bg-[var(--k-card)]"><Pin size={11} />Pinned</span>}
+          {post.removed && <span className="chip !bg-[#FFD3C7]">Removed</span>}
+          {post.flair && <span className="chip">{post.flair}</span>}
+          <PostMenu post={post} onChanged={onChanged} onEdit={() => setEditing(true)} />
+        </span>
+      </div>
+      <h2 onClick={() => !full && nav(link)} className={`font-display font-extrabold mt-3 leading-snug ${full ? "text-2xl sm:text-3xl" : "text-xl sm:text-2xl cursor-pointer hover:underline decoration-[#CCFF00] decoration-4 underline-offset-4"}`} data-testid="post-title">{post.title}</h2>
+      {post.body && <p className={`mt-2 text-[var(--k-body)] whitespace-pre-wrap leading-relaxed ${full ? "" : "line-clamp-3"}`} data-testid="post-body"><MentionText text={post.body} /></p>}
+      {post.url && (
+        <a href={post.url} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-2 max-w-full text-sm font-medium bg-[var(--k-cream)] border-2 border-[var(--k-edge)] rounded-full px-3 py-1 hover:bg-[var(--k-hover)]" data-testid="post-link">
+          <ExternalLink size={14} /><span className="truncate">{post.url.replace(/^https?:\/\//, "")}</span>
+        </a>
+      )}
+      {post.media?.length > 0 && <Media media={post.media} />}
+      {post.poll && <PollBlock key={post.id} postId={post.id} poll={post.poll} disabled={post.removed || post.deleted} />}
+      <div className="flex items-center gap-3 mt-5">
+        <VoteControl type="post" item={post} />
+        <button onClick={() => nav(link)} className="btn-ghost !py-1" data-testid="post-comments-button"><MessageSquare size={16} />{post.comment_count}</button>
+        <button onClick={share} className="btn-ghost !py-1" data-testid="post-share-button"><Share2 size={16} /><span className="hidden sm:inline">Share</span></button>
+        <SaveButton post={post} onChange={(saved) => { setPost({ ...post, saved }); if (!saved) onUnsave?.(post.id); }} />
+      </div>
+      {editing && <EditPostDialog post={post} onClose={() => setEditing(false)} onSaved={(p) => { setPost(p); setEditing(false); }} />}
+    </article>
+  );
+}
