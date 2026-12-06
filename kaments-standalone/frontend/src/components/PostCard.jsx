@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { MessageSquare, Share2, MoreHorizontal, Flag, Trash2, ShieldX, Pin, PinOff, RotateCcw, ExternalLink, Pencil } from "lucide-react";
 import { toast } from "sonner";
@@ -8,6 +8,7 @@ import { useMe } from "@/context/MeContext";
 import { CommunityIcon } from "@/components/Icons";
 import VoteControl from "@/components/VoteControl";
 import { ReportDialog } from "@/components/ReportDialog";
+import RemoveContentDialog from "@/components/RemoveContentDialog";
 import EditPostDialog from "@/components/EditPostDialog";
 import SaveButton from "@/components/SaveButton";
 import PollBlock from "@/components/PollBlock";
@@ -56,12 +57,12 @@ const Media = ({ media, restricted }) => (
 const PostMenu = ({ post, onChanged, onEdit }) => {
   const { signedIn, me } = useMe();
   const [report, setReport] = useState(false);
+  const [showRemoval, setShowRemoval] = useState(false);
+  const menuTrigger = useRef(null);
   const unpublished = ["pending", "rejected"].includes(post.publication_review);
   const item = "cursor-pointer gap-2 font-medium focus:bg-[var(--k-hover)]";
   const mod = async (action) => {
-    const reason = action === "remove" ? window.prompt("Reason for removal (shown to the author)", "Breaks community rules") : "";
-    if (reason === null) return;
-    try { await api.post(`/mod/content/post/${post.id}/${action}`, { reason }); toast.success(`Post ${action}d`); onChanged?.(); }
+    try { await api.post(`/mod/content/post/${post.id}/${action}`, {}); toast.success(`Post ${action}d`); onChanged?.(); }
     catch (e) { toast.error(errMsg(e)); }
   };
   const del = async () => {
@@ -72,18 +73,21 @@ const PostMenu = ({ post, onChanged, onEdit }) => {
   return (
     <>
       <DropdownMenu>
-        <DropdownMenuTrigger data-testid={`post-menu-${post.id}`} className="p-1.5 rounded-full hover:bg-[var(--k-hover)] outline-none"><MoreHorizontal size={18} /></DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="border-2 border-[var(--k-edge)] rounded-xl shadow-[3px_3px_0_var(--k-shadow)] bg-[var(--k-paper)]">
+        <DropdownMenuTrigger ref={menuTrigger} data-testid={`post-menu-${post.id}`} className="p-1.5 rounded-full hover:bg-[var(--k-hover)] outline-none"><MoreHorizontal size={18} /></DropdownMenuTrigger>
+        <DropdownMenuContent align="end" onCloseAutoFocus={(event) => { if (showRemoval) event.preventDefault(); }}
+          className="border-2 border-[var(--k-edge)] rounded-xl shadow-[3px_3px_0_var(--k-shadow)] bg-[var(--k-paper)]">
           {!post.is_mine && !unpublished && <DropdownMenuItem className={item} onClick={() => setReport(true)} data-testid="post-report"><Flag size={15} />Report</DropdownMenuItem>}
           {post.is_mine && !post.deleted && !post.removed && <DropdownMenuItem className={item} onClick={onEdit} data-testid="post-edit"><Pencil size={15} />Edit text</DropdownMenuItem>}
           {post.is_mine && !post.deleted && <DropdownMenuItem className={item} onClick={del} data-testid="post-delete"><Trash2 size={15} />Delete</DropdownMenuItem>}
           {post.can_moderate && !unpublished && (post.removed
             ? <DropdownMenuItem className={item} onClick={() => mod("restore")} data-testid="post-mod-restore"><RotateCcw size={15} />Restore (mod)</DropdownMenuItem>
-            : (!post.admin_restored || me?.role === "admin") && <DropdownMenuItem className={item} onClick={() => mod("remove")} data-testid="post-mod-remove"><ShieldX size={15} />Remove (mod)</DropdownMenuItem>)}
+            : (!post.admin_restored || me?.role === "admin") && <DropdownMenuItem className={item} onSelect={() => setShowRemoval(true)} data-testid="post-mod-remove"><ShieldX size={15} />Remove (mod)</DropdownMenuItem>)}
           {post.can_moderate && !unpublished && <DropdownMenuItem className={item} onClick={() => mod(post.pinned ? "unpin" : "pin")} data-testid="post-mod-pin">{post.pinned ? <PinOff size={15} /> : <Pin size={15} />}{post.pinned ? "Unpin" : "Pin"} (mod)</DropdownMenuItem>}
         </DropdownMenuContent>
       </DropdownMenu>
       <ReportDialog open={report} onOpenChange={setReport} type="post" id={post.id} community={post.community_name} />
+      {showRemoval && <RemoveContentDialog kind="post" id={post.id} preview={post.title} returnFocus={menuTrigger.current}
+        onClose={() => setShowRemoval(false)} onRemoved={onChanged} />}
     </>
   );
 };

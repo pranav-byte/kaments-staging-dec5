@@ -531,6 +531,7 @@ async def create_post(body: PostIn, member: dict = Depends(current_member)):
     return p
 
 POST_PROJ = {"_id": 0, "title_key": 0, "post_appeal": 0, "similarity_embedding": 0, "flair": 0}
+ADMIN_RESTORED_CONDITIONS = [{"admin_restored": True}, {"post_appeal.status": "restored"}]
 
 @api.get("/posts")
 async def list_posts(scope: str = "all", sort: str = "hot", community: str = "", author: str = "",
@@ -1014,9 +1015,19 @@ async def mod_overview(cid: str, member: dict = Depends(current_member)):
     c = await mod_community(cid, member)
     reports = await db.reports.find({"community_id": cid, "status": "open"}, {"_id": 0}).sort("created_at", -1).to_list(200)
     for r in reports:
-        coll = db.posts if r["target_type"] == "post" else db.comments
-        t = await coll.find_one({"id": r["target_id"]}, {"_id": 0, "title": 1, "body": 1, "author_username": 1,
-                                                         "removed": 1, "post_id": 1, "id": 1, "admin_restored": 1})
+        is_post = r["target_type"] == "post"
+        coll = db.posts if is_post else db.comments
+        t = await coll.find_one(
+            {"id": r["target_id"], "community_id": cid, "deleted": {"$ne": True}},
+            {"_id": 0, "title": 1, "body": 1, "author_username": 1, "removed": 1, "post_id": 1, "id": 1,
+             "admin_restored": 1, "post_appeal.status": 1},
+        )
+        protected = False
+        if is_post and t:
+            appeal = t.pop("post_appeal", None) or {}
+            protected = t.get("admin_restored") is True or appeal.get("status") == "restored"
+        r["requires_admin_removal"] = protected
+        r["can_remove"] = bool(t and not t.get("removed") and (not protected or member["role"] == "admin"))
         r["target"] = t
     active = {"community_id": cid, "deleted": {"$ne": True}}
     pending_posts = await db.posts.find({**active, "publication_review": "pending"}, POST_PROJ).sort("created_at", 1).to_list(100)
@@ -1092,7 +1103,7 @@ async def mod_action(kind: str, tid: str, action: str, body: ReasonIn, member: d
             raise HTTPException(422, "Enter a reason for removing this post.")
         query.update({"removed": {"$ne": True}, "deleted": {"$ne": True}})
         if member["role"] != "admin":
-            query.update({"admin_restored": {"$ne": True}, "post_appeal.status": {"$ne": "restored"}})
+            query["$nor"] = ADMIN_RESTORED_CONDITIONS
         elif (t.get("post_appeal") or {}).get("status") == "restored":
             upd["admin_restored"] = True
         update["$unset"] = {"post_appeal": ""}
@@ -1104,7 +1115,7 @@ async def mod_action(kind: str, tid: str, action: str, body: ReasonIn, member: d
     if not changed.matched_count:
         if kind == "post" and action == "remove" and member["role"] != "admin":
             protected = await coll.find_one(
-                {"id": tid, "$or": [{"admin_restored": True}, {"post_appeal.status": "restored"}]},
+                {"id": tid, "$or": ADMIN_RESTORED_CONDITIONS},
                 {"_id": 1},
             )
             if protected:

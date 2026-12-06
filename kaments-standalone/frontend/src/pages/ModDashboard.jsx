@@ -6,6 +6,7 @@ import { api, errMsg, timeAgo } from "@/lib/api";
 import { useMe } from "@/context/MeContext";
 import { CommunityIcon } from "@/components/Icons";
 import TeamManager from "@/components/TeamManager";
+import RemoveContentDialog from "@/components/RemoveContentDialog";
 
 const Row = ({ children, removed, testid }) => (
   <div className={`card-flat p-4 flex flex-wrap items-start gap-3 ${removed ? "!bg-[#FFF1EC]" : ""}`} data-testid={testid}>{children}</div>
@@ -20,14 +21,11 @@ const Panel = ({ cid }) => {
   const [d, setD] = useState(null);
   const [tab, setTab] = useState("reports");
   const [ban, setBan] = useState({ username: "", reason: "" });
+  const [removal, setRemoval] = useState(null);
   const load = useCallback(() => api.get(`/mod/${cid}/overview`).then((r) => setD(r.data)), [cid]);
   useEffect(() => { load(); }, [load]);
   const run = async (fn, msg) => { try { await fn(); toast.success(msg); load(); } catch (e) { toast.error(errMsg(e)); } };
-  const act = (kind, id, action) => {
-    const reason = action === "remove" ? window.prompt("Reason (shown to the author)", "Breaks community rules") : "";
-    if (reason === null) return;
-    run(() => api.post(`/mod/content/${kind}/${id}/${action}`, { reason }), `${kind} ${action}d`);
-  };
+  const act = (kind, id, action) => run(() => api.post(`/mod/content/${kind}/${id}/${action}`, {}), `${kind} ${action}d`);
   if (!d) return <div className="card-flat h-40 animate-pulse" />;
   const canRemovePost = (post) => !post?.admin_restored || me?.role === "admin";
   const pending = d.pending_posts || [];
@@ -38,6 +36,7 @@ const Panel = ({ cid }) => {
   const tabs = [["reports", `Reports (${d.reports.length})`], ["approval", `Post approvals (${pending.length})`], ["posts", "Posts"], ["comments", "Comments"], ["bans", "Bans"], ["team", "Team"], ["log", "Mod log"]];
   return (
     <div className="space-y-5">
+      {removal && <RemoveContentDialog {...removal} onClose={() => setRemoval(null)} onRemoved={() => load().catch((error) => toast.error(errMsg(error)))} />}
       <div className="inline-flex flex-wrap p-1 rounded-full border-2 border-[var(--k-edge)] bg-[var(--k-card)]">
         {tabs.map(([k, l]) => <button key={k} data-active={tab === k} onClick={() => setTab(k)} className="tab-k" data-testid={`mod-tab-${k}`}>{l}</button>)}
       </div>
@@ -47,8 +46,11 @@ const Panel = ({ cid }) => {
           <div className="flex-1 min-w-[200px]">
             <p className="font-semibold">{r.target?.title || r.target?.body?.slice(0, 120) || "[missing]"}</p>
             <p className="text-xs text-[var(--k-muted)]">by u/{r.target?.author_username} · reported by u/{r.reporter_username} {timeAgo(r.created_at)} · "{r.reason}"</p>
+            {r.requires_admin_removal && <p className="mt-1 text-xs text-[var(--k-muted)]">Restored on appeal. Only a site admin can remove this post.</p>}
           </div>
-          {(r.target_type !== "post" || canRemovePost(r.target)) && <Act icon={ShieldX} label="Remove" onClick={() => act(r.target_type, r.target_id, "remove")} testid={`mod-report-remove-${r.id}`} />}
+          {r.can_remove && <Act icon={ShieldX} label="Remove"
+            onClick={(event) => setRemoval({ kind: r.target_type, id: r.target_id, preview: r.target?.title || r.target?.body, returnFocus: event.currentTarget })}
+            testid={`mod-report-remove-${r.id}`} />}
           <Act icon={Check} label="Dismiss" onClick={() => run(() => api.post(`/mod/reports/${r.id}/dismiss`), "Report dismissed")} testid={`mod-report-dismiss-${r.id}`} />
         </Row>
       )) : <div className="card-flat p-8 text-center text-[var(--k-muted)]" data-testid="mod-reports-empty">The queue is clear.</div>)}
@@ -71,7 +73,7 @@ const Panel = ({ cid }) => {
             {p.admin_restored && <p className="text-xs text-[var(--k-muted)]">Restored on appeal by Kaments</p>}
           </div>
           {p.removed ? <Act icon={RotateCcw} label="Restore" onClick={() => act("post", p.id, "restore")} testid={`mod-post-restore-${p.id}`} />
-            : canRemovePost(p) && <Act icon={ShieldX} label="Remove" onClick={() => act("post", p.id, "remove")} testid={`mod-post-remove-${p.id}`} />}
+            : canRemovePost(p) && <Act icon={ShieldX} label="Remove" onClick={(event) => setRemoval({ kind: "post", id: p.id, preview: p.title, returnFocus: event.currentTarget })} testid={`mod-post-remove-${p.id}`} />}
           <Act icon={p.pinned ? PinOff : Pin} label={p.pinned ? "Unpin" : "Pin"} onClick={() => act("post", p.id, p.pinned ? "unpin" : "pin")} testid={`mod-post-pin-${p.id}`} />
         </Row>
       ))}
@@ -82,7 +84,7 @@ const Panel = ({ cid }) => {
             <p className="text-xs text-[var(--k-muted)]">u/{c.author_username} on "{c.post_title}" · {timeAgo(c.created_at)}</p>
           </div>
           {c.removed ? <Act icon={RotateCcw} label="Restore" onClick={() => act("comment", c.id, "restore")} testid={`mod-comment-restore-${c.id}`} />
-            : <Act icon={ShieldX} label="Remove" onClick={() => act("comment", c.id, "remove")} testid={`mod-comment-remove-${c.id}`} />}
+            : <Act icon={ShieldX} label="Remove" onClick={(event) => setRemoval({ kind: "comment", id: c.id, preview: c.body, returnFocus: event.currentTarget })} testid={`mod-comment-remove-${c.id}`} />}
         </Row>
       ))}
       {tab === "bans" && (
