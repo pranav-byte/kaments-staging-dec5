@@ -1,4 +1,3 @@
-import "@/App.css";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import LocalAuthProvider, { useAuth } from "@/components/auth/LocalAuthProvider";
 import AccountForm from "@/components/auth/AccountForm";

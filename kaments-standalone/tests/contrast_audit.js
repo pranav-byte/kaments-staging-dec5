@@ -11,7 +11,6 @@
     const el = n.parentElement; if (!el || seen.has(el)) continue; seen.add(el);
     const r = el.getBoundingClientRect(); if (r.width === 0 || r.height === 0) continue;
     const cs = getComputedStyle(el); if (cs.visibility === 'hidden' || cs.opacity === '0') continue;
-    if (el.closest('.cl-rootBox, .cl-internal, [class*="cl-"]')) continue;
     const fg = parse(cs.color); const bg = bgOf(el); if (!fg || !bg) continue;
     const cr = ratio(fg, bg);
     if (cr < 3) out.push({ text: t.slice(0, 40), cr: cr.toFixed(2), fg: cs.color, bg: `rgb(${bg.r},${bg.g},${bg.b})`, tid: (el.closest('[data-testid]') || {}).dataset?.testid || '', cls: (el.className && el.className.baseVal === undefined ? el.className : '').toString().slice(0, 80) });

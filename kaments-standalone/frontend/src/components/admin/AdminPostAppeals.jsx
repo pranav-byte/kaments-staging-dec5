@@ -38,9 +38,10 @@ function AppealCard({ post, onDecision }) {
             value={note} onChange={(event) => setNote(event.target.value)} />
           {error && <p role="alert">{error}</p>}
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn-lime" disabled={busy} onClick={() => review("restore")}>Restore post</button>
+            <button type="button" className="btn-lime" disabled={busy} onClick={() => review("restore")}>Approve appeal and restore</button>
             <button type="button" className="btn-ghost" disabled={busy} onClick={() => review("uphold")}>Uphold removal</button>
           </div>
+          <p className="text-sm text-[var(--k-muted)]">Once restored on appeal, only a site admin can remove this post.</p>
         </div>
       ) : (
         <div>

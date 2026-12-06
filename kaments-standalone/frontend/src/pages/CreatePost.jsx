@@ -6,8 +6,6 @@ import { api, errMsg, timeAgo } from "@/lib/api";
 import { useMe } from "@/context/MeContext";
 import MentionTextarea from "@/components/MentionTextarea";
 
-const FLAIRS = ["", "NEWS", "DISCUSSION", "QUESTION", "SHOWCASE", "PHOTO", "VIDEO", "META"];
-
 const videoDuration = (file) => new Promise((resolve) => {
   const v = document.createElement("video");
   v.preload = "metadata";
@@ -93,7 +91,7 @@ export default function CreatePost() {
   useEffect(() => { refreshCommunities(); }, [refreshCommunities]);
   const [kind, setKind] = useState("text");
   const [mature, setMature] = useState(false);
-  const [f, setF] = useState({ title: "", body: "", url: "", flair: "" });
+  const [f, setF] = useState({ title: "", body: "", url: "" });
   const [media, setMedia] = useState([]);
   const [pollOptions, setPollOptions] = useState(["", ""]);
   const [pollDays, setPollDays] = useState(3);
@@ -175,13 +173,7 @@ export default function CreatePost() {
             </p>
           </div>
         )}
-        <div className="flex flex-wrap items-end gap-4 justify-between">
-          <div>
-            <label className="label-k">Flair</label>
-            <select className="input-brut !w-48" value={f.flair} onChange={set("flair")} data-testid="create-post-flair-select">
-              {FLAIRS.map((x) => <option key={x} value={x}>{x || "No flair"}</option>)}
-            </select>
-          </div>
+        <div className="flex justify-end">
           <button className="btn-lime" disabled={busy || !canPost} onClick={() => submit()} data-testid="create-post-submit">{busy ? "Posting..." : "Post"}</button>
         </div>
         {dup && (

@@ -75,7 +75,6 @@ INDEXES: dict[str, list[IndexModel]] = {
     "bans": [IndexModel([("community_id", ASCENDING), ("user_id", ASCENDING)], name="cu", unique=True)],
     "files": [IndexModel([("path", ASCENDING)], name="path", unique=True)],
     "mod_logs": [IndexModel([("community_id", ASCENDING), ("created_at", DESCENDING)], name="cc")],
-    "cron_runs": [IndexModel([("run_id", ASCENDING)], name="run_id", unique=True)],
     "poll_votes": [IndexModel([("post_id", ASCENDING), ("user_id", ASCENDING)], name="pu", unique=True)],
     "saved_posts": [IndexModel([("user_id", ASCENDING), ("post_id", ASCENDING)], name="up", unique=True),
                     IndexModel([("user_id", ASCENDING), ("saved_at", DESCENDING)], name="us")],
@@ -419,7 +418,6 @@ class PostIn(BaseModel):
     title: str = Field(min_length=3, max_length=300)
     body: str = Field(default="", max_length=20000)
     url: str = Field(default="", max_length=2000)
-    flair: str = Field(default="", max_length=20)
     media_ids: List[str] = Field(default_factory=list, max_length=4)
     poll_options: List[str] = Field(default_factory=list, max_length=6)
     poll_days: int = Field(default=3, ge=1, le=7)
@@ -437,7 +435,7 @@ async def decorate_posts(posts, member):
     if member and posts:
         saved = {s["post_id"] async for s in db.saved_posts.find({"user_id": member["user_id"], "post_id": {"$in": [p["id"] for p in posts]}})}
     comms = {c["id"]: c async for c in db.communities.find({"id": {"$in": list({p["community_id"] for p in posts})}},
-                                                           {"_id": 0, "id": 1, "icon": 1, "color": 1, "moderators": 1})}
+                                                           {"_id": 0, "id": 1, "icon": 1, "color": 1, "owner_id": 1, "moderators": 1})}
     for p in posts:
         p["my_vote"] = votes.get(p["id"], 0)
         p["saved"] = p["id"] in saved
@@ -503,7 +501,7 @@ async def create_post(body: PostIn, member: dict = Depends(current_member)):
     created = iso()
     p = {"id": new_id(), "poll": poll, "community_id": c["id"], "community_name": c["name"], "author_id": member["user_id"],
          "author_username": member["username"], "title": body.title.strip(), "title_key": key, "body": body.body.strip(),
-         "url": url, "flair": body.flair.strip().upper(), "media": media, "score": 0, "upvotes": 0, "downvotes": 0,
+         "url": url, "media": media, "score": 0, "upvotes": 0, "downvotes": 0,
          "comment_count": 0, "hot": hot_rank(0, created), "pinned": False, "removed": False, "deleted": False,
          "created_at": created, "mature": body.mature}
     api_key = os.environ.get("OPENAI_API_KEY", "").strip()
@@ -532,7 +530,7 @@ async def create_post(body: PostIn, member: dict = Depends(current_member)):
     p.pop("title_key")
     return p
 
-POST_PROJ = {"_id": 0, "title_key": 0, "post_appeal": 0, "similarity_embedding": 0}
+POST_PROJ = {"_id": 0, "title_key": 0, "post_appeal": 0, "similarity_embedding": 0, "flair": 0}
 
 @api.get("/posts")
 async def list_posts(scope: str = "all", sort: str = "hot", community: str = "", author: str = "",
@@ -1018,7 +1016,7 @@ async def mod_overview(cid: str, member: dict = Depends(current_member)):
     for r in reports:
         coll = db.posts if r["target_type"] == "post" else db.comments
         t = await coll.find_one({"id": r["target_id"]}, {"_id": 0, "title": 1, "body": 1, "author_username": 1,
-                                                         "removed": 1, "post_id": 1, "id": 1})
+                                                         "removed": 1, "post_id": 1, "id": 1, "admin_restored": 1})
         r["target"] = t
     active = {"community_id": cid, "deleted": {"$ne": True}}
     pending_posts = await db.posts.find({**active, "publication_review": "pending"}, POST_PROJ).sort("created_at", 1).to_list(100)
@@ -1057,7 +1055,7 @@ async def review_pending_post(cid: str, post_id: str, body: PublicationReviewIn,
             raise HTTPException(409, "A post with this title or link was already published in the last 48 hours.")
         published_at = iso()
         changes.update(mature=body.decision == "approve_mature", created_at=published_at, hot=hot_rank(0, published_at))
-    post = await db.posts.find_one_and_update(pending, {"$set": changes, "$unset": {"auto_publish_at": ""}})
+    post = await db.posts.find_one_and_update(pending, {"$set": changes})
     if not post:
         raise HTTPException(409, "This post is no longer awaiting approval.")
     decision = changes["publication_review"]
@@ -1083,13 +1081,20 @@ async def mod_action(kind: str, tid: str, action: str, body: ReasonIn, member: d
     if kind == "comment" and action in ("pin", "unpin"):
         raise HTTPException(400, "Invalid action")
     coll, t, c = await _mod_target(kind, tid, member)
-    upd = {"remove": {"removed": True, "removed_at": iso(), "removed_reason": body.reason, "removed_by": member["username"]},
+    reason = body.reason.strip()
+    upd = {"remove": {"removed": True, "removed_at": iso(), "removed_reason": reason, "removed_by": member["username"]},
            "restore": {"removed": False, "removed_at": None, "removed_reason": ""},
            "pin": {"pinned": True}, "unpin": {"pinned": False}}[action]
     query = {"id": tid}
     update = {"$set": upd}
     if kind == "post" and action == "remove":
+        if not reason:
+            raise HTTPException(422, "Enter a reason for removing this post.")
         query.update({"removed": {"$ne": True}, "deleted": {"$ne": True}})
+        if member["role"] != "admin":
+            query.update({"admin_restored": {"$ne": True}, "post_appeal.status": {"$ne": "restored"}})
+        elif (t.get("post_appeal") or {}).get("status") == "restored":
+            upd["admin_restored"] = True
         update["$unset"] = {"post_appeal": ""}
     if kind == "post" and action == "restore":
         query.update({"removed": True, "deleted": {"$ne": True}, "publication_review": {"$nin": ["pending", "rejected"]}})
@@ -1097,6 +1102,13 @@ async def mod_action(kind: str, tid: str, action: str, body: ReasonIn, member: d
             query["post_appeal.status"] = {"$ne": "upheld"}
     changed = await coll.update_one(query, update)
     if not changed.matched_count:
+        if kind == "post" and action == "remove" and member["role"] != "admin":
+            protected = await coll.find_one(
+                {"id": tid, "$or": [{"admin_restored": True}, {"post_appeal.status": "restored"}]},
+                {"_id": 1},
+            )
+            if protected:
+                raise HTTPException(403, "The Kaments team restored this post on appeal. Only a site admin can remove it.")
         raise HTTPException(409, "The post cannot be changed in its current moderation state.")
     await db.reports.update_many({"target_id": tid, "status": "open"}, {"$set": {"status": "resolved"}})
     label = t.get("title") or t.get("body", "")[:60]
@@ -1231,7 +1243,7 @@ async def review_post_appeal(post_id: str, appeal_id: str, body: AppealReviewIn,
     fields = {"post_appeal.status": decision, "post_appeal.reviewed_by": admin["username"],
               "post_appeal.reviewed_at": iso(), "post_appeal.note": note}
     if decision == "restored":
-        fields.update(removed=False, removed_at=None, removed_reason="", removed_by="")
+        fields.update(removed=False, removed_at=None, removed_reason="", removed_by="", admin_restored=True)
     post = await db.posts.find_one_and_update(
         {"id": post_id, "removed": True, "deleted": {"$ne": True},
          "post_appeal.id": appeal_id, "post_appeal.status": "pending"},
@@ -1420,13 +1432,13 @@ SEED = [
     ("kolhapur", "Kolhapur", "hash", "#FF8FB1", "Kolhapur city news, culture and food."),
 ]
 SEED_POSTS = [
-    ("webdev", "Native CSS masonry layout lands in major browsers", "Pinterest-style grids with zero JavaScript. Are you dropping your grid library?", "NEWS",
+    ("webdev", "Native CSS masonry layout lands in major browsers", "Pinterest-style grids with zero JavaScript. Are you dropping your grid library?",
      "https://images.unsplash.com/photo-1587825140708-dfaf72ae4b04?crop=entropy&cs=srgb&fm=jpg&q=85&w=1400"),
-    ("mechkeys", "Finally finished my 65% build with lubed linears", "Took two weekends but the sound is worth it. Ask me anything about the build.", "SHOWCASE",
+    ("mechkeys", "Finally finished my 65% build with lubed linears", "Took two weekends but the sound is worth it. Ask me anything about the build.",
      "https://images.unsplash.com/photo-1595044426077-d36d9236d54a?crop=entropy&cs=srgb&fm=jpg&q=85&w=1400"),
-    ("streetart", "This alley turned into an open-air gallery overnight", "Spotted on my morning walk. Who knows the artists?", "PHOTO",
+    ("streetart", "This alley turned into an open-air gallery overnight", "Spotted on my morning walk. Who knows the artists?",
      "https://images.unsplash.com/photo-1530406831759-15c5c0cbce8b?crop=entropy&cs=srgb&fm=jpg&q=85&w=1400"),
-    ("askkaments", "Welcome to Kaments! How does Aura work?", "Aura is your reputation here. Open Settings to see how votes on your posts and comments affect your Aura. Communities are owned by the member who requested them, and owners pick up to 3 moderators.", "META", None),
+    ("askkaments", "Welcome to Kaments! How does Aura work?", "Aura is your reputation here. Open Settings to see how votes on your posts and comments affect your Aura. Communities are owned by the member who requested them, and owners pick up to 3 moderators.", None),
 ]
 
 async def seed():
@@ -1440,11 +1452,11 @@ async def seed():
     for name, title, icon, color, desc in SEED:
         c = await create_community(name, title, desc, title, "seed", icon, color)
         ids[name] = c["id"]
-    for i, (cname, title, body, flair, img) in enumerate(SEED_POSTS):
+    for i, (cname, title, body, img) in enumerate(SEED_POSTS):
         created = iso(now() - timedelta(hours=3 + i * 5))
         await db.posts.insert_one({"id": new_id(), "community_id": ids[cname], "community_name": cname, "author_id": "system",
                                    "author_username": "kaments_team", "title": title, "title_key": norm(title), "body": body,
-                                   "url": "", "flair": flair, "media": [{"url": img, "type": "image"}] if img else [],
+                                   "url": "", "media": [{"url": img, "type": "image"}] if img else [],
                                    "score": 0, "upvotes": 0, "downvotes": 0, "comment_count": 0, "hot": hot_rank(0, created),
                                    "pinned": False, "removed": False, "deleted": False, "created_at": created})
 
@@ -1509,6 +1521,8 @@ async def startup():
         await db.users.update_many({"role": old}, {"$set": {"role": new}})
     await seed()
     await migrate_owners()
+    await db.posts.update_many({"post_appeal.status": "restored", "admin_restored": {"$ne": True}},
+                               {"$set": {"admin_restored": True}})
     try:
         await run_in_threadpool(init_storage)
     except Exception as e:

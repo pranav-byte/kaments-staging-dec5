@@ -89,7 +89,9 @@ Atlas or a MongoDB replica set for local testing.
 Remove a test post from the moderator dashboard. As the author, open the post
 from the removal notification or your profile's **Removed posts** tab and
 submit an appeal. As an admin, open **Admin dashboard → Post appeals**, review
-the post, removal reason and appeal, then choose **Restore post** or **Uphold
-removal**. The author receives a notification and can see the decision on the
+the post, removal reason and appeal, then choose **Approve appeal and restore**
+or **Uphold removal**. The author receives a notification and can see the decision on the
 post. Use a second post to check the other outcome. The app allows one appeal
-per removal. After the team upholds a removal, only admins can override it.
+per removal. After the team restores a post on appeal, only site admins can
+remove it again. After the team upholds a removal, only site admins can
+override the decision.

@@ -54,7 +54,7 @@ const Media = ({ media, restricted }) => (
 );
 
 const PostMenu = ({ post, onChanged, onEdit }) => {
-  const { signedIn } = useMe();
+  const { signedIn, me } = useMe();
   const [report, setReport] = useState(false);
   const unpublished = ["pending", "rejected"].includes(post.publication_review);
   const item = "cursor-pointer gap-2 font-medium focus:bg-[var(--k-hover)]";
@@ -79,7 +79,7 @@ const PostMenu = ({ post, onChanged, onEdit }) => {
           {post.is_mine && !post.deleted && <DropdownMenuItem className={item} onClick={del} data-testid="post-delete"><Trash2 size={15} />Delete</DropdownMenuItem>}
           {post.can_moderate && !unpublished && (post.removed
             ? <DropdownMenuItem className={item} onClick={() => mod("restore")} data-testid="post-mod-restore"><RotateCcw size={15} />Restore (mod)</DropdownMenuItem>
-            : <DropdownMenuItem className={item} onClick={() => mod("remove")} data-testid="post-mod-remove"><ShieldX size={15} />Remove (mod)</DropdownMenuItem>)}
+            : (!post.admin_restored || me?.role === "admin") && <DropdownMenuItem className={item} onClick={() => mod("remove")} data-testid="post-mod-remove"><ShieldX size={15} />Remove (mod)</DropdownMenuItem>)}
           {post.can_moderate && !unpublished && <DropdownMenuItem className={item} onClick={() => mod(post.pinned ? "unpin" : "pin")} data-testid="post-mod-pin">{post.pinned ? <PinOff size={15} /> : <Pin size={15} />}{post.pinned ? "Unpin" : "Pin"} (mod)</DropdownMenuItem>}
         </DropdownMenuContent>
       </DropdownMenu>
@@ -114,7 +114,6 @@ export default function PostCard({ post: initial, full = false, onChanged, onUns
           {post.pinned && <span className="chip bg-[var(--k-card)]"><Pin size={11} />Pinned</span>}
           {post.removed && <span className="chip !bg-[#FFD3C7]">{post.publication_review === "pending" ? "Awaiting approval" : post.publication_review === "rejected" ? "Not approved" : "Removed"}</span>}
           {post.mature && <span className="chip">Mature</span>}
-          {post.flair && <span className="chip">{post.flair}</span>}
           <PostMenu post={post} onChanged={onChanged} onEdit={() => setEditing(true)} />
         </span>
       </div>

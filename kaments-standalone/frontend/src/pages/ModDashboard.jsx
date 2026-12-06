@@ -16,6 +16,7 @@ const Act = ({ onClick, icon: I, label, testid }) => (
 );
 
 const Panel = ({ cid }) => {
+  const { me } = useMe();
   const [d, setD] = useState(null);
   const [tab, setTab] = useState("reports");
   const [ban, setBan] = useState({ username: "", reason: "" });
@@ -28,6 +29,7 @@ const Panel = ({ cid }) => {
     run(() => api.post(`/mod/content/${kind}/${id}/${action}`, { reason }), `${kind} ${action}d`);
   };
   if (!d) return <div className="card-flat h-40 animate-pulse" />;
+  const canRemovePost = (post) => !post?.admin_restored || me?.role === "admin";
   const pending = d.pending_posts || [];
   const review = (id, decision) => run(
     () => api.post(`/mod/${cid}/pending-posts/${id}`, { decision }),
@@ -46,7 +48,7 @@ const Panel = ({ cid }) => {
             <p className="font-semibold">{r.target?.title || r.target?.body?.slice(0, 120) || "[missing]"}</p>
             <p className="text-xs text-[var(--k-muted)]">by u/{r.target?.author_username} · reported by u/{r.reporter_username} {timeAgo(r.created_at)} · "{r.reason}"</p>
           </div>
-          <Act icon={ShieldX} label="Remove" onClick={() => act(r.target_type, r.target_id, "remove")} testid={`mod-report-remove-${r.id}`} />
+          {(r.target_type !== "post" || canRemovePost(r.target)) && <Act icon={ShieldX} label="Remove" onClick={() => act(r.target_type, r.target_id, "remove")} testid={`mod-report-remove-${r.id}`} />}
           <Act icon={Check} label="Dismiss" onClick={() => run(() => api.post(`/mod/reports/${r.id}/dismiss`), "Report dismissed")} testid={`mod-report-dismiss-${r.id}`} />
         </Row>
       )) : <div className="card-flat p-8 text-center text-[var(--k-muted)]" data-testid="mod-reports-empty">The queue is clear.</div>)}
@@ -66,9 +68,10 @@ const Panel = ({ cid }) => {
           <div className="flex-1 min-w-[200px]">
             <Link to={`/k/${p.community_name}/post/${p.id}`} className="font-semibold hover:underline">{p.title}</Link>
             <p className="text-xs text-[var(--k-muted)]">u/{p.author_username} · {timeAgo(p.created_at)} · {p.score} pts {p.removed && `· removed: ${p.removed_reason || ""}`}</p>
+            {p.admin_restored && <p className="text-xs text-[var(--k-muted)]">Restored on appeal by Kaments</p>}
           </div>
           {p.removed ? <Act icon={RotateCcw} label="Restore" onClick={() => act("post", p.id, "restore")} testid={`mod-post-restore-${p.id}`} />
-            : <Act icon={ShieldX} label="Remove" onClick={() => act("post", p.id, "remove")} testid={`mod-post-remove-${p.id}`} />}
+            : canRemovePost(p) && <Act icon={ShieldX} label="Remove" onClick={() => act("post", p.id, "remove")} testid={`mod-post-remove-${p.id}`} />}
           <Act icon={p.pinned ? PinOff : Pin} label={p.pinned ? "Unpin" : "Pin"} onClick={() => act("post", p.id, p.pinned ? "unpin" : "pin")} testid={`mod-post-pin-${p.id}`} />
         </Row>
       ))}
