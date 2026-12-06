@@ -25,12 +25,13 @@ export default function PostPage() {
   useCommunityTint(post?.community_color);
   if (err) return <div className="card-flat p-10 text-center" data-testid="post-not-found">Post not found.</div>;
   if (!post) return <div className="card-flat h-72 animate-pulse" />;
+  const unpublished = ["pending", "rejected"].includes(post.publication_review);
   const added = (c) => { setComments((x) => [...x, c]); setPost((p) => ({ ...p, comment_count: p.comment_count + 1 })); };
   return (
     <div className="space-y-6">
       <Link to={`/k/${name}`} className="inline-flex items-center gap-2 font-semibold hover:underline" data-testid="post-back-link"><ArrowLeft size={16} />k/{name}</Link>
       <PostCard post={post} full onChanged={() => (post.is_mine ? nav(`/k/${name}`) : load())} />
-      {post.is_mine && !post.deleted && <PostAppeal key={post.id} postId={post.id} removed={post.removed} />}
+      {post.is_mine && !post.deleted && !unpublished && <PostAppeal key={post.id} postId={post.id} removed={post.removed} />}
       <section className="card-flat p-5 sm:p-6 space-y-6" data-testid="comments-section">
         <h3 className="font-display text-xl font-extrabold">{post.comment_count} {post.comment_count === 1 ? "comment" : "comments"}</h3>
         {signedIn ? (!post.removed && !post.deleted && <CommentBox postId={post.id} onDone={added} />)

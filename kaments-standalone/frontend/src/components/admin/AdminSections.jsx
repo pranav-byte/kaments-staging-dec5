@@ -53,25 +53,55 @@ export const AdminRequests = () => {
 
 const Picker = ({ f, setF }) => (
   <>
-    <div><label className="label-k">Icon</label><div className="flex flex-wrap gap-2">{ICON_KEYS.map((i) => (
+    <div><p className="label-k">Icon (optional)</p><div className="flex flex-wrap gap-2">{ICON_KEYS.map((i) => (
       <button key={i} type="button" onClick={() => setF({ ...f, icon: i })} className={`rounded-full ${f.icon === i ? "ring-4 ring-[#CCFF00]" : ""}`} data-testid={`icon-pick-${i}`}><CommunityIcon icon={i} color={f.color} size={34} /></button>))}</div></div>
-    <div><label className="label-k">Colour</label><div className="flex flex-wrap gap-2">{COLOR_KEYS.map((c) => (
+    <div><p className="label-k">Colour (optional)</p><div className="flex flex-wrap gap-2">{COLOR_KEYS.map((c) => (
       <button key={c} type="button" onClick={() => setF({ ...f, color: c })} className={`w-8 h-8 rounded-full border-2 border-[var(--k-edge)] ${f.color === c ? "ring-4 ring-[#111]/30" : ""}`} style={{ background: c }} data-testid={`color-pick-${c.slice(1)}`} />))}</div></div>
   </>
 );
 
 const CommunityForm = ({ initial, onSave, create }) => {
   const [f, setF] = useState(initial);
+  const [saving, setSaving] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const submit = async (event) => {
+    event.preventDefault();
+    if (saving) return;
+    setSaving(true);
+    try { await onSave(f); } finally { setSaving(false); }
+  };
   return (
-    <div className="space-y-4">
-      {create && <div><label className="label-k">Name (k/)</label><input className="input-brut" value={f.name} onChange={set("name")} data-testid="community-form-name" /></div>}
-      <div><label className="label-k">Title</label><input className="input-brut" value={f.title} onChange={set("title")} data-testid="community-form-title" /></div>
-      <div><label className="label-k">Topic</label><input className="input-brut" value={f.topic} onChange={set("topic")} data-testid="community-form-topic" /></div>
-      <div><label className="label-k">Description</label><textarea className="input-brut min-h-[80px]" value={f.description} onChange={set("description")} data-testid="community-form-description" /></div>
+    <form className="space-y-4" onSubmit={submit}>
+      {create && (
+        <div>
+          <label className="label-k" htmlFor="community-form-address">Community address (k/) · Required</label>
+          <input id="community-form-address" className="input-brut" value={f.name} onChange={set("name")}
+            required minLength={3} maxLength={21} pattern="[A-Za-z0-9_]{3,21}"
+            aria-describedby="community-address-hint" data-testid="community-form-name" />
+          <p id="community-address-hint" className="mt-1 text-xs text-[var(--k-muted)]">3–21 letters, numbers, or underscores.</p>
+        </div>
+      )}
+      <div>
+        <label className="label-k" htmlFor="community-form-display-name">Community name (optional)</label>
+        <input id="community-form-display-name" className="input-brut" value={f.title} onChange={set("title")} maxLength={60} data-testid="community-form-title" />
+      </div>
+      <div>
+        <label className="label-k" htmlFor="community-form-topic">Topic {create ? "(required)" : "(optional)"}</label>
+        <input id="community-form-topic" className="input-brut" value={f.topic} onChange={set("topic")}
+          required={create} minLength={create ? 2 : undefined} maxLength={60} aria-describedby={create ? "community-topic-hint" : undefined}
+          data-testid="community-form-topic" />
+        {create && <p id="community-topic-hint" className="mt-1 text-xs text-[var(--k-muted)]">At least 2 characters.</p>}
+      </div>
+      <div>
+        <label className="label-k" htmlFor="community-form-description">Description {create ? "(required)" : "(optional)"}</label>
+        <textarea id="community-form-description" className="input-brut min-h-[80px]" value={f.description} onChange={set("description")}
+          required={create} minLength={create ? 10 : undefined} maxLength={500} aria-describedby={create ? "community-description-hint" : undefined}
+          data-testid="community-form-description" />
+        {create && <p id="community-description-hint" className="mt-1 text-xs text-[var(--k-muted)]">At least 10 characters.</p>}
+      </div>
       <Picker f={f} setF={setF} />
-      <button className="btn-lime w-full" onClick={() => onSave(f)} data-testid="community-form-save">{create ? "Create community" : "Save changes"}</button>
-    </div>
+      <button type="submit" className="btn-lime w-full" disabled={saving} data-testid="community-form-save">{create ? "Create community" : "Save changes"}</button>
+    </form>
   );
 };
 

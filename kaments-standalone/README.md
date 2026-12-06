@@ -52,6 +52,27 @@ Use a fresh database for testing. Local account registration does not link old
 accounts or import passwords. Email verification and password reset are not
 part of this version.
 
+## Enable similar-post suggestions
+
+Set the server-side `OPENAI_API_KEY` environment variable in Render and deploy.
+Kaments sends up to the first 8,000 UTF-8 bytes of the combined title and body
+to OpenAI for embedding. It compares the draft with
+active posts from the same community in the last 48 hours. Existing posts in
+that window are embedded on demand and their vectors are reused.
+
+To test, publish an English post and submit a Roman Hindi draft in the same
+community that asks the same question. Check the suggested links and try
+**Post anyway**. Test an exact title or link as well to confirm it is blocked.
+The similarity threshold is in `backend/post_similarity.py`.
+
+## Test mature-post approval
+
+With **Allow mature posts** turned off, submit a post marked **Mature**.
+Open **Moderator dashboard → Post approvals** as a moderator and approve
+or reject it. The author sees the decision in Notifications.
+Use a private R2 bucket so unpublished attachments are accessible only
+through the Kaments API to authorized users.
+
 ## Test direct messages
 
 Sign in with two accounts in separate browser windows. From the first account,

@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import List, Literal, Optional
 
+import requests
 from dotenv import load_dotenv
 from fastapi.responses import FileResponse
 from fastapi import (APIRouter, Depends, FastAPI, File, Form, HTTPException, Query, Request,
@@ -27,10 +28,12 @@ load_dotenv(ROOT_DIR / '.env')
 try:  # launched as `backend.server` (the default)
     from backend.direct_messages import init_messaging, messaging_router
     from backend.local_auth import auth_router, init_auth, require_user
+    from backend.post_similarity import EMBEDDING_VERSION, check_similarity
     from backend.storage import get_object, init_storage, put_object
 except ModuleNotFoundError:  # launched from inside backend/ as `server`
     from direct_messages import init_messaging, messaging_router
     from local_auth import auth_router, init_auth, require_user
+    from post_similarity import EMBEDDING_VERSION, check_similarity
     from storage import get_object, init_storage, put_object
 
 mongo_url = os.environ.get("MONGO_URL", "").strip()
@@ -55,6 +58,7 @@ INDEXES: dict[str, list[IndexModel]] = {
     "memberships": [IndexModel([("user_id", ASCENDING), ("community_id", ASCENDING)], name="uc", unique=True),
                     IndexModel([("community_id", ASCENDING)], name="cid")],
     "posts": [IndexModel([("id", ASCENDING)], name="id", unique=True),
+              IndexModel([("media.url", ASCENDING)], name="media_url"),
               IndexModel([("community_id", ASCENDING), ("created_at", DESCENDING)], name="c_created"),
               IndexModel([("author_id", ASCENDING), ("created_at", DESCENDING)], name="a_created"),
               IndexModel([("post_appeal.status", ASCENDING), ("post_appeal.submitted_at", ASCENDING)], name="appeal_queue"),
@@ -102,10 +106,13 @@ def new_id():
 def norm(text: str) -> str:
     return re.sub(r"[^a-z0-9]", "", (text or "").lower())
 
-POST_AURA, COMMENT_AURA = 2, 1
+AURA_UPVOTE = {"post": 2, "comment": 0.30}
+AURA_DOWNVOTE = -0.10
+LEGACY_AURA_WEIGHT = {"post": 2, "comment": 1}
 MAX_MODS = 3
 ICONS = ["code", "monitor", "sparkles", "keyboard", "headphones", "building", "message", "map-pin", "hash",
-         "camera", "music", "gamepad", "book", "leaf", "rocket", "coffee"]
+         "camera", "music", "gamepad", "book", "leaf", "rocket", "coffee", "globe", "mountain",
+         "newspaper", "trophy", "graduation-cap", "briefcase"]
 COLORS = ["#CCFF00", "#FFD84D", "#FF7A59", "#7FC8FF", "#C9A7FF", "#8FE3B0", "#FFB347", "#FF8FB1"]
 
 def hot_rank(score: int, created: str) -> float:
@@ -271,6 +278,7 @@ async def enrich_communities(items: list, member: Optional[dict]):
         c["joined"] = c["id"] in joined
         c["is_owner"] = bool(member and c.get("owner_id") == member["user_id"])
         c.setdefault("owner_mode", False)
+        c.setdefault("allow_mature_posts", False)
         c["owner_mode_blocks_posting"] = owner_mode_blocks_posting(member, c)
     return items
 
@@ -318,7 +326,7 @@ async def trending(member: Optional[dict] = Depends(optional_member)):
         c["new_members"] = new
         c["growth_pct"] = round(new / before * 100) if before else (100 if new else 0)
     items.sort(key=lambda c: (c["new_members"], c["growth_pct"], c["member_count"], c["created_at"]), reverse=True)
-    return await enrich_communities(items[:10], member)
+    return await enrich_communities(items[:5], member)
 
 @api.get("/communities/{name}")
 async def get_community(name: str, member: Optional[dict] = Depends(optional_member)):
@@ -382,15 +390,28 @@ async def upload(file: UploadFile = File(...), duration: float = Form(0), member
     return {"id": doc["id"], "type": kind, "url": f"/api/media/{doc['path']}"}
 
 @api.get("/media/{path:path}")
-async def media(path: str):
+async def media(path: str, member: Optional[dict] = Depends(optional_member)):
     rec = await db.files.find_one({"path": path, "is_deleted": False}, {"_id": 0})
     if not rec:
         raise HTTPException(404, "File not found")
+    attachment = {"media.url": f"/api/media/{path}", "deleted": {"$ne": True}}
+    public = await db.posts.find_one({**attachment, "removed": {"$ne": True}}, {"_id": 1})
+    if not public:
+        allowed = bool(member and member["user_id"] == rec["owner_id"])
+        if member and not allowed:
+            for community_id in await db.posts.distinct("community_id", attachment):
+                community = await db.communities.find_one({"id": community_id, "archived": {"$ne": True}})
+                if community and is_mod(member, community):
+                    allowed = True
+                    break
+        if not allowed:
+            raise HTTPException(404, "File not found", headers={"Cache-Control": "private, no-store"})
     try:
         data, _ = await run_in_threadpool(get_object, path)
     except FileNotFoundError as exc:
         raise HTTPException(404, "File not found") from exc
-    return Response(content=data, media_type=rec["content_type"], headers={"Cache-Control": "public, max-age=86400"})
+    cache_control = "public, no-cache" if public else "private, no-store"
+    return Response(content=data, media_type=rec["content_type"], headers={"Cache-Control": cache_control})
 
 # ---------- posts ----------
 class PostIn(BaseModel):
@@ -402,6 +423,8 @@ class PostIn(BaseModel):
     media_ids: List[str] = Field(default_factory=list, max_length=4)
     poll_options: List[str] = Field(default_factory=list, max_length=6)
     poll_days: int = Field(default=3, ge=1, le=7)
+    accept_similar_posts: bool = False
+    mature: bool = False
 
 async def viewer_votes(member, ids):
     if not member or not ids:
@@ -454,16 +477,20 @@ async def create_post(body: PostIn, member: dict = Depends(current_member)):
         raise HTTPException(400, "Link must start with http:// or https://")
     since = iso(now() - timedelta(hours=48))
     key = norm(body.title)
-    dup_q = {"community_id": c["id"], "created_at": {"$gte": since}, "removed": {"$ne": True}, "deleted": {"$ne": True},
-             "$or": [{"title_key": key}] + ([{"url": url}] if url else [])}
+    recent = {"community_id": c["id"], "created_at": {"$gte": since},
+              "removed": {"$ne": True}, "deleted": {"$ne": True}}
+    dup_q = {**recent, "$or": [{"title_key": key}] + ([{"url": url}] if url else [])}
     dup = await db.posts.find_one(dup_q, {"_id": 0, "id": 1, "created_at": 1})
     if dup:
         raise HTTPException(409, {"message": "A similar post was shared in this community within the last 48 hours",
                                   "post_id": dup["id"], "created_at": dup["created_at"]})
-    media = []
+    files = []
     if body.media_ids:
-        files = await db.files.find({"id": {"$in": body.media_ids}, "owner_id": member["user_id"]}, {"_id": 0}).to_list(4)
-        media = [{"url": f"/api/media/{f['path']}", "type": f["type"]} for f in files]
+        files = await db.files.find({"id": {"$in": body.media_ids}, "owner_id": member["user_id"],
+                                     "is_deleted": False}, {"_id": 0}).to_list(4)
+        if len(files) != len(set(body.media_ids)):
+            raise HTTPException(400, "One or more attachments are unavailable")
+    media = [{"url": f"/api/media/{f['path']}", "type": f["type"]} for f in files]
     poll = None
     opts = [o.strip() for o in body.poll_options if o.strip()]
     if body.poll_options:
@@ -478,13 +505,34 @@ async def create_post(body: PostIn, member: dict = Depends(current_member)):
          "author_username": member["username"], "title": body.title.strip(), "title_key": key, "body": body.body.strip(),
          "url": url, "flair": body.flair.strip().upper(), "media": media, "score": 0, "upvotes": 0, "downvotes": 0,
          "comment_count": 0, "hot": hot_rank(0, created), "pinned": False, "removed": False, "deleted": False,
-         "created_at": created}
-    await db.posts.insert_one(dict(p))
-    await notify_mentions(f"{p['title']} {p['body']}", member, f"/k/{c['name']}/post/{p['id']}", f"a post in k/{c['name']}")
+         "created_at": created, "mature": body.mature}
+    api_key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if body.mature and not c.get("allow_mature_posts"):
+        p.update(removed=True, publication_review="pending")
+
+    stored_post = dict(p)
+    if api_key and not p["removed"]:
+        try:
+            vector, matches = await check_similarity(db.posts, recent, p, api_key, body.accept_similar_posts)
+        except (requests.RequestException, ValueError, TypeError, KeyError) as exc:
+            logger.warning("Post similarity check unavailable (%s)", type(exc).__name__)
+        else:
+            if matches:
+                raise HTTPException(409, {"message": "Recent posts may cover the same topic",
+                                          "similar_posts": matches})
+            stored_post["similarity_embedding"] = {"version": EMBEDDING_VERSION, "vector": vector}
+    await db.posts.insert_one(stored_post)
+    if p.get("publication_review") == "pending":
+        admin_ids = await db.users.distinct("user_id", {**IN_ENV, "role": "admin"})
+        reviewers = {c.get("owner_id"), *c.get("moderators", []), *admin_ids} - {None, "system"}
+        for uid in reviewers:
+            await notify(uid, f"A post in k/{c['name']} needs approval before publishing.", "/mod", "mod")
+    else:
+        await notify_mentions(f"{p['title']} {p['body']}", member, f"/k/{c['name']}/post/{p['id']}", f"a post in k/{c['name']}")
     p.pop("title_key")
     return p
 
-POST_PROJ = {"_id": 0, "title_key": 0, "post_appeal": 0}
+POST_PROJ = {"_id": 0, "title_key": 0, "post_appeal": 0, "similarity_embedding": 0}
 
 @api.get("/posts")
 async def list_posts(scope: str = "all", sort: str = "hot", community: str = "", author: str = "",
@@ -509,6 +557,8 @@ async def get_post(post_id: str, member: Optional[dict] = Depends(optional_membe
     if not p:
         raise HTTPException(404, "Post not found")
     p = (await decorate_posts([p], member))[0]
+    if p.get("publication_review") in ("pending", "rejected") and not (p["can_moderate"] or p["is_mine"]):
+        raise HTTPException(404, "Post not found")
     if p["removed"] and not p["can_moderate"] and not p["is_mine"]:
         p.update(body="", url="", media=[], title="[removed by moderators]")
     return p
@@ -533,7 +583,8 @@ async def edit_post(post_id: str, body: PostEditIn, member: dict = Depends(curre
         raise HTTPException(403, "Removed posts can't be edited")
     text = body.body.strip()
     if text != p.get("body", ""):
-        await db.posts.update_one({"id": post_id}, {"$set": {"body": text, "edited_at": iso()}})
+        await db.posts.update_one({"id": post_id}, {"$set": {"body": text, "edited_at": iso()},
+                                                   "$unset": {"similarity_embedding": ""}})
         await notify_mentions(text, member, f"/k/{p['community_name']}/post/{post_id}", f"a post in k/{p['community_name']}",
                               skip=set(), exclude_names=mention_names(f"{p['title']} {p.get('body', '')}"))
     return await get_post(post_id, member)
@@ -654,18 +705,24 @@ async def vote(body: VoteIn, member: dict = Depends(current_member)):
     delta = body.value - old
     if delta == 0:
         return {"score": target["score"], "my_vote": old}
+    previous_aura = prev.get("aura_effect", old * LEGACY_AURA_WEIGHT[body.target_type]) if prev else 0
+    vote_aura = {1: AURA_UPVOTE[body.target_type], -1: AURA_DOWNVOTE, 0: 0}[body.value]
     if body.value == 0:
         await db.votes.delete_one({"user_id": member["user_id"], "target_id": body.target_id})
     else:
         await db.votes.update_one({"user_id": member["user_id"], "target_id": body.target_id},
-                                  {"$set": {"value": body.value, "target_type": body.target_type, "at": iso()}}, upsert=True)
+                                  {"$set": {"value": body.value, "target_type": body.target_type,
+                                            "aura_effect": vote_aura, "at": iso()}}, upsert=True)
     inc = {"score": delta, "upvotes": (body.value == 1) - (old == 1), "downvotes": (body.value == -1) - (old == -1)}
     updated = await coll.find_one_and_update({"id": body.target_id}, {"$inc": inc}, return_document=ReturnDocument.AFTER)
     if body.target_type == "post":
         await coll.update_one({"id": body.target_id}, {"$set": {"hot": hot_rank(updated["score"], updated["created_at"])}})
-    weight = POST_AURA if body.target_type == "post" else COMMENT_AURA
-    field = "post_aura" if body.target_type == "post" else "comment_aura"
-    await db.users.update_one({"user_id": target["author_id"]}, {"$inc": {"aura": delta * weight, field: delta * weight}})
+    aura_delta = round(vote_aura - previous_aura, 2)
+    aura_fields = ("aura", "post_aura" if body.target_type == "post" else "comment_aura")
+    await db.users.update_one({"user_id": target["author_id"]}, [
+        {"$set": {field: {"$round": [{"$add": [{"$ifNull": [f"${field}", 0]}, aura_delta]}, 2]}
+                  for field in aura_fields}}
+    ])
     return {"score": updated["score"], "my_vote": body.value}
 
 # ---------- reports ----------
@@ -885,10 +942,22 @@ async def put_rules(name: str, body: RulesIn, member: dict = Depends(current_mem
     return rules
 
 class AppearanceIn(BaseModel):
-    color: str
+    color: Optional[str] = None
+    icon: Optional[str] = None
 
 class OwnerModeIn(BaseModel):
     enabled: bool
+
+@api.put("/communities/{name}/mature-posts")
+async def put_mature_posts(name: str, body: OwnerModeIn, member: dict = Depends(current_member)):
+    c = await community_by_name(name)
+    result = await db.communities.update_one(
+        {"id": c["id"], "owner_id": member["user_id"], "archived": {"$ne": True}},
+        {"$set": {"allow_mature_posts": body.enabled}},
+    )
+    if not result.matched_count:
+        raise HTTPException(403, "Only the community owner can change the mature posts setting")
+    return {"allow_mature_posts": body.enabled}
 
 @api.put("/communities/{name}/owner-mode")
 async def put_owner_mode(name: str, body: OwnerModeIn, member: dict = Depends(current_member)):
@@ -904,11 +973,16 @@ async def put_owner_mode(name: str, body: OwnerModeIn, member: dict = Depends(cu
 @api.put("/communities/{name}/appearance")
 async def put_appearance(name: str, body: AppearanceIn, member: dict = Depends(current_member)):
     c = await owned_community(name, member)
-    if body.color not in COLORS:
+    if body.color is not None and body.color not in COLORS:
         raise HTTPException(400, "Pick one of the available colours")
-    await db.communities.update_one({"id": c["id"]}, {"$set": {"color": body.color}})
-    await mod_log(c, member, "change colour", body.color)
-    return {"color": body.color}
+    if body.icon is not None and body.icon not in ICONS:
+        raise HTTPException(400, "Pick one of the available icons")
+    changes = body.model_dump(exclude_none=True)
+    if not changes:
+        raise HTTPException(400, "Choose a colour or icon")
+    await db.communities.update_one({"id": c["id"]}, {"$set": changes})
+    await mod_log(c, member, "change appearance", ", ".join(changes.values()))
+    return changes
 
 @api.post("/communities/{name}/moderators")
 async def owner_add_mod(name: str, body: ModIn, member: dict = Depends(current_member)):
@@ -946,11 +1020,51 @@ async def mod_overview(cid: str, member: dict = Depends(current_member)):
         t = await coll.find_one({"id": r["target_id"]}, {"_id": 0, "title": 1, "body": 1, "author_username": 1,
                                                          "removed": 1, "post_id": 1, "id": 1})
         r["target"] = t
-    posts = await db.posts.find({"community_id": cid, "deleted": {"$ne": True}}, POST_PROJ).sort("created_at", -1).to_list(100)
+    active = {"community_id": cid, "deleted": {"$ne": True}}
+    pending_posts = await db.posts.find({**active, "publication_review": "pending"}, POST_PROJ).sort("created_at", 1).to_list(100)
+    posts = await db.posts.find({**active, "publication_review": {"$nin": ["pending", "rejected"]}}, POST_PROJ).sort("created_at", -1).to_list(100)
     comments = await db.comments.find({"community_id": cid, "deleted": {"$ne": True}}, {"_id": 0}).sort("created_at", -1).to_list(100)
     bans = await db.bans.find({"community_id": cid}, {"_id": 0}).to_list(500)
     logs = await db.mod_logs.find({"community_id": cid}, {"_id": 0}).sort("created_at", -1).to_list(100)
-    return {"community": c, "reports": reports, "posts": posts, "comments": comments, "bans": bans, "logs": logs}
+    return {"community": c, "reports": reports, "posts": posts, "pending_posts": pending_posts,
+            "comments": comments, "bans": bans, "logs": logs}
+
+class PublicationReviewIn(BaseModel):
+    decision: Literal["approve", "approve_mature", "reject"]
+
+async def publication_duplicate(cid, draft):
+    matches = [{"title_key": draft["title_key"]}]
+    if draft.get("url"):
+        matches.append({"url": draft["url"]})
+    return await db.posts.find_one(
+        {"community_id": cid, "created_at": {"$gte": iso(now() - timedelta(hours=48))},
+         "removed": {"$ne": True}, "deleted": {"$ne": True}, "$or": matches},
+        {"_id": 1},
+    )
+
+
+@api.post("/mod/{cid}/pending-posts/{post_id}")
+async def review_pending_post(cid: str, post_id: str, body: PublicationReviewIn, member: dict = Depends(current_member)):
+    c = await mod_community(cid, member)
+    pending = {"id": post_id, "community_id": cid, "publication_review": "pending", "deleted": {"$ne": True}}
+    approved = body.decision != "reject"
+    changes = {"publication_review": "approved" if approved else "rejected", "removed": not approved}
+    if approved:
+        draft = await db.posts.find_one(pending, {"title_key": 1, "url": 1})
+        if not draft:
+            raise HTTPException(409, "This post is no longer awaiting approval.")
+        if await publication_duplicate(cid, draft):
+            raise HTTPException(409, "A post with this title or link was already published in the last 48 hours.")
+        published_at = iso()
+        changes.update(mature=body.decision == "approve_mature", created_at=published_at, hot=hot_rank(0, published_at))
+    post = await db.posts.find_one_and_update(pending, {"$set": changes, "$unset": {"auto_publish_at": ""}})
+    if not post:
+        raise HTTPException(409, "This post is no longer awaiting approval.")
+    decision = changes["publication_review"]
+    await mod_log(c, member, f"{decision} pending post", post_id)
+    await notify(post["author_id"], f"Your submission in k/{c['name']} was {decision}.",
+                 f"/k/{c['name']}/post/{post_id}", "mod")
+    return {"status": decision}
 
 class ReasonIn(BaseModel):
     reason: str = Field(default="", max_length=300)
@@ -978,7 +1092,7 @@ async def mod_action(kind: str, tid: str, action: str, body: ReasonIn, member: d
         query.update({"removed": {"$ne": True}, "deleted": {"$ne": True}})
         update["$unset"] = {"post_appeal": ""}
     if kind == "post" and action == "restore":
-        query.update({"removed": True, "deleted": {"$ne": True}})
+        query.update({"removed": True, "deleted": {"$ne": True}, "publication_review": {"$nin": ["pending", "rejected"]}})
         if member["role"] != "admin":
             query["post_appeal.status"] = {"$ne": "upheld"}
     changed = await coll.update_one(query, update)
@@ -1051,7 +1165,8 @@ def appeal_status(post):
 @api.get("/me/removed-posts")
 async def list_removed_posts(member: dict = Depends(current_member)):
     return await db.posts.find(
-        {"author_id": member["user_id"], "removed": True, "deleted": {"$ne": True}},
+        {"author_id": member["user_id"], "removed": True, "deleted": {"$ne": True},
+         "publication_review": {"$nin": ["pending", "rejected"]}},
         {"_id": 0, "id": 1, "title": 1, "community_name": 1, "removed_reason": 1, "removed_at": 1,
          "post_appeal.status": 1},
     ).sort("removed_at", DESCENDING).limit(100).to_list(100)
@@ -1061,11 +1176,12 @@ async def list_removed_posts(member: dict = Depends(current_member)):
 async def read_appeal(post_id: str, member: dict = Depends(current_member)):
     post = await db.posts.find_one(
         {"id": post_id, "author_id": member["user_id"], "deleted": {"$ne": True}},
-        {"_id": 0, "removed": 1, "removed_reason": 1, "post_appeal": 1},
+        {"_id": 0, "removed": 1, "removed_reason": 1, "post_appeal": 1, "publication_review": 1},
     )
     if not post:
         raise HTTPException(404, "Post not found")
-    return {"can_appeal": bool(post.get("removed") and not post.get("post_appeal")),
+    return {"can_appeal": bool(post.get("removed") and not post.get("post_appeal")
+                               and post.get("publication_review") not in ("pending", "rejected")),
             "removal_reason": post.get("removed_reason", ""), "appeal": appeal_status(post)}
 
 
@@ -1082,7 +1198,8 @@ async def create_appeal(post_id: str, body: AppealIn, member: dict = Depends(cur
     # Guard the removal version so an appeal cannot attach after a concurrent restore/re-removal.
     updated = await db.posts.update_one(
         {"id": post_id, "author_id": member["user_id"], "removed": True,
-         "removed_at": post.get("removed_at"), "deleted": {"$ne": True}, "post_appeal": {"$exists": False}},
+         "removed_at": post.get("removed_at"), "deleted": {"$ne": True}, "post_appeal": {"$exists": False},
+         "publication_review": {"$nin": ["pending", "rejected"]}},
         {"$set": {"post_appeal": appeal}},
     )
     if not updated.matched_count:
@@ -1230,22 +1347,38 @@ async def admin_remove_mod(cid: str, user_id: str, admin: dict = Depends(admin_o
 
 @api.put("/admin/communities/{cid}/owner")
 async def admin_transfer_owner(cid: str, body: ModIn, admin: dict = Depends(admin_only)):
-    c = await admin_community(cid)
-    u = await db.users.find_one({"username": body.username.strip().lower().removeprefix("u/")}, {"_id": 0})
+    return await transfer_ownership(await admin_community(cid), body.username, admin)
+
+@api.put("/communities/{name}/owner")
+async def owner_transfer_owner(name: str, body: ModIn, member: dict = Depends(current_member)):
+    c = await community_by_name(name)
+    if c.get("owner_id") != member["user_id"]:
+        raise HTTPException(403, "Only the community owner can transfer ownership")
+    return await transfer_ownership(c, body.username, member)
+
+async def transfer_ownership(c: dict, username: str, actor: dict):
+    u = await db.users.find_one({"username": username.strip().lower().removeprefix("u/")}, {"_id": 0})
     if not u:
         raise HTTPException(404, "User not found")
-    if u["user_id"] == c.get("owner_id"):
+    previous_owner = c.get("owner_id")
+    if u["user_id"] == previous_owner:
         return {"ok": True}
-    await db.communities.update_one({"id": cid}, {"$set": {"owner_id": u["user_id"]}, "$pull": {"moderators": u["user_id"]}})
+    cid = c["id"]
+    result = await db.communities.update_one(
+        {"id": cid, "owner_id": previous_owner, "archived": {"$ne": True}},
+        {"$set": {"owner_id": u["user_id"]}, "$pull": {"moderators": u["user_id"]}},
+    )
+    if not result.matched_count:
+        raise HTTPException(409, "Community ownership changed. Reload the community and try again.")
     await db.bans.delete_one({"community_id": cid, "user_id": u["user_id"]})
     if u["user_id"] != "system":
         r = await db.memberships.update_one({"user_id": u["user_id"], "community_id": cid}, {"$setOnInsert": {"joined_at": iso()}}, upsert=True)
         if r.upserted_id:
             await db.communities.update_one({"id": cid}, {"$inc": {"member_count": 1}})
-    await mod_log(c, admin, "transfer ownership", f"to u/{u['username']}")
+    await mod_log(c, actor, "transfer ownership", f"to u/{u['username']}")
     await notify(u["user_id"], f"You are now the owner of k/{c['name']}. You can pick up to 3 moderators.", f"/k/{c['name']}?tab=about", "mod")
-    if c.get("owner_id") and c["owner_id"] != "system":
-        await notify(c["owner_id"], f"Ownership of k/{c['name']} was transferred to u/{u['username']} by an admin.", f"/k/{c['name']}", "mod")
+    if previous_owner and previous_owner != "system":
+        await notify(previous_owner, f"Ownership of k/{c['name']} was transferred to u/{u['username']}.", f"/k/{c['name']}", "mod")
     return {"ok": True}
 
 @api.get("/users")
@@ -1293,7 +1426,7 @@ SEED_POSTS = [
      "https://images.unsplash.com/photo-1595044426077-d36d9236d54a?crop=entropy&cs=srgb&fm=jpg&q=85&w=1400"),
     ("streetart", "This alley turned into an open-air gallery overnight", "Spotted on my morning walk. Who knows the artists?", "PHOTO",
      "https://images.unsplash.com/photo-1530406831759-15c5c0cbce8b?crop=entropy&cs=srgb&fm=jpg&q=85&w=1400"),
-    ("askkaments", "Welcome to Kaments! How does Aura work?", "Aura is your reputation here. Every upvote on your posts earns +2 Aura and on comments +1; downvotes take it away. Communities are owned by the member who requested them, and owners pick up to 3 moderators.", "META", None),
+    ("askkaments", "Welcome to Kaments! How does Aura work?", "Aura is your reputation here. Open Settings to see how votes on your posts and comments affect your Aura. Communities are owned by the member who requested them, and owners pick up to 3 moderators.", "META", None),
 ]
 
 async def seed():

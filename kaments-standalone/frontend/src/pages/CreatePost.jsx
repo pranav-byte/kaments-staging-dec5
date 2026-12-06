@@ -92,24 +92,39 @@ export default function CreatePost() {
   const postingRestricted = communities.find((c) => c.name === community)?.owner_mode_blocks_posting;
   useEffect(() => { refreshCommunities(); }, [refreshCommunities]);
   const [kind, setKind] = useState("text");
+  const [mature, setMature] = useState(false);
   const [f, setF] = useState({ title: "", body: "", url: "", flair: "" });
   const [media, setMedia] = useState([]);
   const [pollOptions, setPollOptions] = useState(["", ""]);
   const [pollDays, setPollDays] = useState(3);
   const pollReady = pollOptions.filter((o) => o.trim()).length >= 2;
   const [dup, setDup] = useState(null);
+  const [similar, setSimilar] = useState(null);
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const submit = async () => {
-    if (!selectedCommunity || postingRestricted) return;
-    setBusy(true); setDup(null);
+  const draft = {
+    community, ...f, mature, url: kind === "link" ? f.url : "",
+    media_ids: kind === "media" ? media.map((m) => m.id) : [],
+    poll_options: kind === "poll" ? pollOptions.filter((o) => o.trim()) : [],
+    poll_days: pollDays,
+  };
+  const draftKey = JSON.stringify(draft);
+  const canPost = selectedCommunity && !postingRestricted
+    && f.title.trim().length >= 3 && (kind !== "poll" || pollReady);
+  const submit = async (acceptSimilarPosts = false) => {
+    if (!canPost || busy || (acceptSimilarPosts && similar?.draftKey !== draftKey)) return;
+    setBusy(true);
+    setDup(null);
+    setSimilar(null);
     try {
-      const { data } = await api.post("/posts", { community, ...f, url: kind === "link" ? f.url : "", media_ids: kind === "media" ? media.map((m) => m.id) : [],
-        poll_options: kind === "poll" ? pollOptions.filter((o) => o.trim()) : [], poll_days: pollDays });
-      toast.success("Posted!"); nav(`/k/${data.community_name}/post/${data.id}`);
+      const { data } = await api.post("/posts", { ...draft, accept_similar_posts: acceptSimilarPosts });
+      toast.success(data.publication_review === "pending" ? "Submitted for moderator approval" : "Posted!");
+      nav(`/k/${data.community_name}/post/${data.id}`);
     } catch (e) {
       const d = e?.response?.data?.detail;
-      if (e?.response?.status === 409 && d?.post_id) setDup(d); else toast.error(errMsg(e));
+      if (e?.response?.status === 409 && d?.post_id) setDup({ ...d, community });
+      else if (e?.response?.status === 409 && d?.similar_posts?.length) setSimilar({ posts: d.similar_posts, draftKey });
+      else toast.error(errMsg(e));
       if (e?.response?.status === 403) refreshCommunities();
     }
     setBusy(false);
@@ -147,6 +162,19 @@ export default function CreatePost() {
           <label className="label-k">Body {kind !== "text" && "(optional)"}</label>
           <MentionTextarea className="input-brut min-h-[140px]" value={f.body} onChange={(v) => setF({ ...f, body: v })} placeholder="Say more... type @ to mention someone" data-testid="create-post-body-input" />
         </div>
+        {selectedCommunity && (
+          <div className="space-y-1">
+            <label className="flex items-center gap-2 text-sm font-semibold">
+              <input type="checkbox" checked={mature} onChange={(event) => setMature(event.target.checked)} />
+              Mark as mature
+            </label>
+            <p className="text-xs text-[var(--k-muted)]">
+              {selectedCommunity.allow_mature_posts
+                ? "Use this label for explicit adult content."
+                : "Posts marked as mature need moderator approval before publishing."}
+            </p>
+          </div>
+        )}
         <div className="flex flex-wrap items-end gap-4 justify-between">
           <div>
             <label className="label-k">Flair</label>
@@ -154,15 +182,28 @@ export default function CreatePost() {
               {FLAIRS.map((x) => <option key={x} value={x}>{x || "No flair"}</option>)}
             </select>
           </div>
-          <button className="btn-lime" disabled={busy || !selectedCommunity || postingRestricted || f.title.trim().length < 3 || (kind === "poll" && !pollReady)} onClick={submit} data-testid="create-post-submit">{busy ? "Posting..." : "Post"}</button>
+          <button className="btn-lime" disabled={busy || !canPost} onClick={() => submit()} data-testid="create-post-submit">{busy ? "Posting..." : "Post"}</button>
         </div>
         {dup && (
           <div className="flex gap-3 rounded-xl border-2 border-[var(--k-edge)] bg-[#FFE9A8] p-4 shadow-[3px_3px_0_var(--k-shadow)]" data-testid="duplicate-post-alert">
             <ShieldAlert className="shrink-0" />
             <div className="text-sm">
               <p className="font-bold">Duplicate post blocked</p>
-              <p>{dup.message} ({timeAgo(dup.created_at)}). <Link className="underline font-semibold" to={`/k/${community}/post/${dup.post_id}`}>View the existing post</Link></p>
+              <p>{dup.message} ({timeAgo(dup.created_at)}). <Link className="underline font-semibold" to={`/k/${dup.community}/post/${dup.post_id}`}>View the existing post</Link></p>
             </div>
+          </div>
+        )}
+        {similar?.draftKey === draftKey && (
+          <div role="status" className="rounded-xl border-2 border-[var(--k-edge)] p-4 space-y-2">
+            <p className="font-bold">Possible duplicates</p>
+            <ul className="list-disc pl-5 text-sm">
+              {similar.posts.map((post) => (
+                <li key={post.id}>
+                  <Link className="underline" to={`/k/${community}/post/${post.id}`} target="_blank" rel="noopener noreferrer">{post.title}</Link>
+                </li>
+              ))}
+            </ul>
+            <button className="btn-ink" disabled={busy || !canPost} onClick={() => submit(true)}>Post anyway</button>
           </div>
         )}
         <p className="text-xs text-[var(--k-muted)] flex items-center gap-1.5"><ShieldAlert size={13} />Duplicate titles or links in the same community are blocked for 48 hours.</p>

@@ -28,7 +28,12 @@ const Panel = ({ cid }) => {
     run(() => api.post(`/mod/content/${kind}/${id}/${action}`, { reason }), `${kind} ${action}d`);
   };
   if (!d) return <div className="card-flat h-40 animate-pulse" />;
-  const tabs = [["reports", `Reports (${d.reports.length})`], ["posts", "Posts"], ["comments", "Comments"], ["bans", "Bans"], ["team", "Team"], ["log", "Mod log"]];
+  const pending = d.pending_posts || [];
+  const review = (id, decision) => run(
+    () => api.post(`/mod/${cid}/pending-posts/${id}`, { decision }),
+    decision === "reject" ? "Submission rejected" : "Post approved",
+  );
+  const tabs = [["reports", `Reports (${d.reports.length})`], ["approval", `Post approvals (${pending.length})`], ["posts", "Posts"], ["comments", "Comments"], ["bans", "Bans"], ["team", "Team"], ["log", "Mod log"]];
   return (
     <div className="space-y-5">
       <div className="inline-flex flex-wrap p-1 rounded-full border-2 border-[var(--k-edge)] bg-[var(--k-card)]">
@@ -45,6 +50,17 @@ const Panel = ({ cid }) => {
           <Act icon={Check} label="Dismiss" onClick={() => run(() => api.post(`/mod/reports/${r.id}/dismiss`), "Report dismissed")} testid={`mod-report-dismiss-${r.id}`} />
         </Row>
       )) : <div className="card-flat p-8 text-center text-[var(--k-muted)]" data-testid="mod-reports-empty">The queue is clear.</div>)}
+      {tab === "approval" && (pending.length ? pending.map((p) => (
+        <Row key={p.id} testid={`mod-pending-post-${p.id}`}>
+          <div className="flex-1 min-w-[200px]">
+            <Link to={`/k/${p.community_name}/post/${p.id}`} className="font-semibold hover:underline">{p.title}</Link>
+            <p className="text-xs text-[var(--k-muted)]">u/{p.author_username} · {timeAgo(p.created_at)}</p>
+          </div>
+          <Act icon={Check} label="Approve" onClick={() => review(p.id, "approve")} />
+          <Act icon={Check} label="Approve as mature" onClick={() => review(p.id, "approve_mature")} />
+          <Act icon={ShieldX} label="Reject" onClick={() => review(p.id, "reject")} />
+        </Row>
+      )) : <div className="card-flat p-8 text-center text-[var(--k-muted)]">No posts awaiting approval.</div>)}
       {tab === "posts" && d.posts.map((p) => (
         <Row key={p.id} removed={p.removed} testid={`mod-post-${p.id}`}>
           <div className="flex-1 min-w-[200px]">

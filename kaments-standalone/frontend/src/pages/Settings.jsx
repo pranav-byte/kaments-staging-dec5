@@ -47,7 +47,7 @@ export default function Settings() {
       </section>
       <section className="card-flat p-6 bg-[var(--k-paper)] space-y-2">
         <p className="eyebrow">How Aura works</p>
-        <p className="text-sm leading-relaxed">Each upvote on your post earns <b>+2 Aura</b>, each upvote on your comment <b>+1</b>. Downvotes take the same amount away. You can't vote on your own content. Aura shows how much the community values your contributions.</p>
+        <p className="text-sm leading-relaxed">Each upvote on your post earns <b>+2 Aura</b>, and each upvote on your comment earns <b>+0.30 Aura</b>. A downvote on either takes away <b>0.10 Aura</b>. You can't vote on your own content.</p>
       </section>
     </div>
   );

@@ -12,14 +12,14 @@ import { RulesCard } from "@/components/CommunityRules";
 import AccentPicker from "@/components/AccentPicker";
 import useCommunityTint from "@/hooks/useCommunityTint";
 
-const OwnerMode = ({ c, reload }) => {
+const CommunityPostingSetting = ({ name, setting, checked, label, description, reload }) => {
   const { refreshCommunities } = useMe();
   const [saving, setSaving] = useState(false);
   const changeMode = async (event) => {
     const enabled = event.target.checked;
     setSaving(true);
     try {
-      await api.put(`/communities/${c.name}/owner-mode`, { enabled });
+      await api.put(`/communities/${name}/${setting}`, { enabled });
       await Promise.all([reload(), refreshCommunities()]);
     } catch (error) {
       toast.error(errMsg(error));
@@ -30,11 +30,11 @@ const OwnerMode = ({ c, reload }) => {
   return (
     <div className="card-flat p-6 space-y-2">
       <label className="flex items-center gap-2 font-semibold">
-        <input type="checkbox" checked={c.owner_mode} disabled={saving} onChange={changeMode} aria-describedby="owner-mode-description" />
-        Owner mode
+        <input type="checkbox" checked={checked} disabled={saving} onChange={changeMode} aria-describedby={`${setting}-description`} />
+        {label}
       </label>
-      <p id="owner-mode-description" className="text-sm text-[var(--k-muted)]">
-        Only the owner and moderators can create posts when this is on. Members can still comment.
+      <p id={`${setting}-description`} className="text-sm text-[var(--k-muted)]">
+        {description}
       </p>
     </div>
   );
@@ -48,10 +48,19 @@ const About = ({ c, reload }) => (
       <p className="text-sm text-[var(--k-muted)]">Topic: <b className="text-[var(--k-ink)]">{c.topic}</b></p>
       <p className="text-sm text-[var(--k-muted)]">Created {new Date(c.created_at).toLocaleDateString()}</p>
     </div>
-    <TeamManager name={c.name} onChange={reload} />
+    <TeamManager key={c.name} name={c.name} onChange={reload} allowOwnerTransfer />
     <RulesCard c={c} onSaved={reload} />
     {c.can_manage_team && <AccentPicker c={c} onSaved={reload} />}
-    {c.is_owner && <OwnerMode key={c.name} c={c} reload={reload} />}
+    {c.is_owner && (
+      <>
+        <CommunityPostingSetting key={`${c.name}-owner-mode`} name={c.name} setting="owner-mode"
+          checked={c.owner_mode} label="Owner mode" reload={reload}
+          description="Only the owner and moderators can create posts when this is on. Members can still comment." />
+        <CommunityPostingSetting key={`${c.name}-mature-posts`} name={c.name} setting="mature-posts"
+          checked={c.allow_mature_posts} label="Allow mature posts" reload={reload}
+          description="When this is off, posts authors mark as mature need moderator approval before publishing." />
+      </>
+    )}
   </div>
 );
 
