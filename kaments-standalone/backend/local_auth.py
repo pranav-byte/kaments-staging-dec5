@@ -132,6 +132,23 @@ def signup_code_digest(challenge, code):
 
 
 def deliver_signup_code(api_key, sender, email, code):
+    logo_markup = '<strong style="color:#111111;font-size:24px;">Kaments</strong>'
+    logo_attachment = {}
+    try:
+        logo_content = KAMENTS_LOGO.read_bytes()
+    except OSError:
+        logger.warning("Verification email logo unavailable at %s; using text wordmark", KAMENTS_LOGO)
+    else:
+        logo_markup = (
+            '<img src="cid:kaments-logo" alt="Kaments" width="142" height="50" '
+            'style="display:block;color:#111111;font-size:24px;font-weight:bold;">'
+        )
+        logo_attachment = {"attachments": [{
+            "filename": KAMENTS_LOGO.name,
+            "content": base64.b64encode(logo_content).decode("ascii"),
+            "content_id": "kaments-logo",
+        }]}
+
     html = f"""
     <!doctype html>
     <html lang="en">
@@ -142,8 +159,7 @@ def deliver_signup_code(api_key, sender, email, code):
             style="max-width:480px;background:#FFFDF9;border:2px solid #111111;border-radius:16px;">
             <tr><td align="center"
               style="padding:20px;background:#CCFF00;border-bottom:2px solid #111111;border-radius:14px 14px 0 0;">
-              <img src="cid:kaments-logo" alt="Kaments" width="142" height="50"
-                style="display:block;color:#111111;font-size:24px;font-weight:bold;">
+              {logo_markup}
             </td></tr>
             <tr><td align="center" style="padding:28px 20px;">
               <h1 style="margin:0 0 12px;font-size:24px;line-height:1.2;">Verify your email</h1>
@@ -170,11 +186,7 @@ def deliver_signup_code(api_key, sender, email, code):
             "to": [email],
             "subject": "Your Kaments verification code",
             "html": html,
-            "attachments": [{
-                "filename": KAMENTS_LOGO.name,
-                "content": base64.b64encode(KAMENTS_LOGO.read_bytes()).decode("ascii"),
-                "content_id": "kaments-logo",
-            }],
+            **logo_attachment,
             "text": (
                 f"Your Kaments verification code is {code}. "
                 f"It expires in {SIGNUP_CODE_MINUTES} minutes. "
