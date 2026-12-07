@@ -31,6 +31,8 @@ Add these variables in Render's **Environment** tab.
 | `ADMIN_INITIAL_PASSWORD` | Private 10–128 character password for the first administrator |
 | `RESEND_API_KEY` | Resend API key with sending access |
 | `RESEND_FROM_EMAIL` | Sender on a domain verified in Resend, such as `Kaments <accounts@example.com>` |
+| `MAILTRAP_API_KEY` | Optional Mailtrap transactional sending token used when Resend returns a sending limit |
+| `MAILTRAP_FROM_EMAIL` | Optional Mailtrap sender. Defaults to `RESEND_FROM_EMAIL`. Verify the sender's domain in Mailtrap. |
 | `APP_ENV` | `live` |
 
 Give your Atlas database user read/write access to `kaments`. Add your Render

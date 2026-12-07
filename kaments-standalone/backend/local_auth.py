@@ -9,6 +9,7 @@ import secrets
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
+from email.utils import parseaddr
 from pathlib import Path
 
 import requests
@@ -199,26 +200,54 @@ def deliver_email_code(api_key, sender, email, code, *, reset=False):
     </body>
     </html>
     """
+    message = {
+        "subject": f"Your Kaments {purpose} code",
+        "html": html,
+        "text": (
+            f"Your Kaments {purpose} code is {code}. "
+            f"It expires in {EMAIL_CODE_MINUTES} minutes. "
+            "If you did not request this code, you can ignore this email."
+        ),
+        **logo_attachment,
+    }
     result = requests.post(
         "https://api.resend.com/emails",
         headers={"Authorization": f"Bearer {api_key}"},
-        json={
-            "from": sender,
-            "to": [email],
-            "subject": f"Your Kaments {purpose} code",
-            "html": html,
-            **logo_attachment,
-            "text": (
-                f"Your Kaments {purpose} code is {code}. "
-                f"It expires in {EMAIL_CODE_MINUTES} minutes. "
-                "If you did not request this code, you can ignore this email."
-            ),
-        },
+        json={**message, "from": sender, "to": [email]},
+        timeout=10,
+        allow_redirects=False,
+    )
+    if 200 <= result.status_code < 300:
+        return
+    mailtrap_key = os.getenv("MAILTRAP_API_KEY", "").strip()
+    if result.status_code == 429 and mailtrap_key:
+        logger.info("Resend returned a sending limit. Routing account email through Mailtrap.")
+        send_mailtrap_email(mailtrap_key, sender, email, message)
+        return
+    logger.warning("Resend rejected an account email with status %s", result.status_code)
+    raise HTTPException(503, "Could not send the verification code. Please try again later.")
+
+
+def send_mailtrap_email(api_key, default_sender, email, message):
+    name, address = parseaddr(os.getenv("MAILTRAP_FROM_EMAIL", "").strip() or default_sender)
+    sender = {"email": address}
+    if name:
+        sender["name"] = name
+    payload = {**message, "from": sender, "to": [{"email": email}]}
+    if "attachments" in message:
+        payload["attachments"] = [
+            {**attachment, "type": "image/png", "disposition": "inline"}
+            for attachment in message["attachments"]
+        ]
+    result = requests.post(
+        "https://send.api.mailtrap.io/api/send",
+        headers={"Authorization": f"Bearer {api_key}"},
+        json=payload,
         timeout=10,
         allow_redirects=False,
     )
     if not 200 <= result.status_code < 300:
-        logger.warning("Resend rejected an account email with status %s", result.status_code)
+        logger.warning("Mailtrap rejected an account email with status %s", result.status_code)
         raise HTTPException(503, "Could not send the verification code. Please try again later.")
 
 
@@ -305,7 +334,7 @@ async def send_password_reset_code(db, challenge_id, api_key, sender, email, cod
     try:
         await run_in_threadpool(deliver_email_code, api_key, sender, email, code, reset=True)
     except (requests.RequestException, HTTPException):
-        logger.warning("Could not send a password reset code through Resend")
+        logger.warning("Could not send a password reset code")
         await db.auth_password_resets.delete_one({"_id": challenge_id})
 
 
