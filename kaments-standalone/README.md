@@ -29,6 +29,8 @@ Add these variables in Render's **Environment** tab.
 | `R2_SECRET_ACCESS_KEY` | Your R2 token's secret access key |
 | `ADMIN_EMAIL` | Email for the first administrator account |
 | `ADMIN_INITIAL_PASSWORD` | Private 10–128 character password for the first administrator |
+| `RESEND_API_KEY` | Resend API key with sending access |
+| `RESEND_FROM_EMAIL` | Sender on a domain verified in Resend, such as `Kaments <accounts@example.com>` |
 | `APP_ENV` | `live` |
 
 Give your Atlas database user read/write access to `kaments`. Add your Render
@@ -43,14 +45,17 @@ when the admin variables are present. After signing in successfully, remove
 ## Test the temporary Render URL
 
 1. Open the homepage and check that the original feed and logo load.
-2. Sign in as admin, then use a private browser window to register a test user.
+2. Sign in as admin, then use a private browser window to register a test user
+   and enter the six-digit code sent by Resend.
 3. Open a community, publish a post, and add a comment. Reload the post link in
    another tab.
 4. Upload an image and reopen the post to confirm that R2 is working.
 
 Use a fresh database for testing. Local account registration does not link old
-accounts or import passwords. Email verification and password reset are not
-part of this version.
+accounts or import passwords. New sign-ups require a verification code that
+expires after 10 minutes. For local development, set the Resend variables in
+`backend/.env`. Resend's test sender `onboarding@resend.dev` only delivers
+to the email address on your Resend account.
 
 ## Enable similar-post suggestions
 

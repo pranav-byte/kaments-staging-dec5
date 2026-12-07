@@ -6,6 +6,7 @@ import { api, errMsg } from "@/lib/api";
 import { useMe } from "@/context/MeContext";
 import { Avatar } from "@/components/Icons";
 import AdminPostAppeals from "@/components/admin/AdminPostAppeals";
+import AdminPostReports from "@/components/admin/AdminPostReports";
 import { AdminRequests, AdminCommunities } from "@/components/admin/AdminSections";
 
 const Overview = () => {
@@ -66,7 +67,7 @@ const UsersTab = () => {
   );
 };
 
-const TABS = [["overview", "Overview"], ["requests", "Requests"], ["appeals", "Post appeals"], ["communities", "Communities"], ["users", "Users"]];
+const TABS = [["overview", "Overview"], ["requests", "Requests"], ["reports", "Post reports"], ["appeals", "Post appeals"], ["communities", "Communities"], ["users", "Users"]];
 
 export default function Admin() {
   const { me, ready } = useMe();
@@ -81,6 +82,7 @@ export default function Admin() {
       </div>
       {tab === "overview" && <Overview />}
       {tab === "requests" && <AdminRequests />}
+      {tab === "reports" && <AdminPostReports />}
       {tab === "appeals" && <AdminPostAppeals />}
       {tab === "communities" && <AdminCommunities />}
       {tab === "users" && <UsersTab />}

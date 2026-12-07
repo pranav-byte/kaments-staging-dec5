@@ -70,7 +70,9 @@ INDEXES: dict[str, list[IndexModel]] = {
     "community_requests": [IndexModel([("id", ASCENDING)], name="id", unique=True),
                            IndexModel([("status", ASCENDING)], name="status")],
     "reports": [IndexModel([("id", ASCENDING)], name="id", unique=True),
-                IndexModel([("community_id", ASCENDING), ("status", ASCENDING)], name="cs")],
+                IndexModel([("community_id", ASCENDING), ("status", ASCENDING)], name="cs"),
+                IndexModel([("status", ASCENDING), ("target_type", ASCENDING),
+                            ("created_at", DESCENDING), ("id", ASCENDING)], name="post_report_queue")],
     "notifications": [IndexModel([("user_id", ASCENDING), ("created_at", DESCENDING)], name="uc")],
     "bans": [IndexModel([("community_id", ASCENDING), ("user_id", ASCENDING)], name="cu", unique=True)],
     "files": [IndexModel([("path", ASCENDING)], name="path", unique=True)],
@@ -1010,17 +1012,14 @@ async def mod_communities(member: dict = Depends(current_member)):
         c["open_reports"] = await db.reports.count_documents({"community_id": c["id"], "status": "open"})
     return items
 
-@api.get("/mod/{cid}/overview")
-async def mod_overview(cid: str, member: dict = Depends(current_member)):
-    c = await mod_community(cid, member)
-    reports = await db.reports.find({"community_id": cid, "status": "open"}, {"_id": 0}).sort("created_at", -1).to_list(200)
+async def populate_report_targets(reports, member):
     for r in reports:
         is_post = r["target_type"] == "post"
         coll = db.posts if is_post else db.comments
         t = await coll.find_one(
-            {"id": r["target_id"], "community_id": cid, "deleted": {"$ne": True}},
+            {"id": r["target_id"], "community_id": r["community_id"], "deleted": {"$ne": True}},
             {"_id": 0, "title": 1, "body": 1, "author_username": 1, "removed": 1, "post_id": 1, "id": 1,
-             "admin_restored": 1, "post_appeal.status": 1},
+             "community_name": 1, "admin_restored": 1, "post_appeal.status": 1},
         )
         protected = False
         if is_post and t:
@@ -1029,6 +1028,13 @@ async def mod_overview(cid: str, member: dict = Depends(current_member)):
         r["requires_admin_removal"] = protected
         r["can_remove"] = bool(t and not t.get("removed") and (not protected or member["role"] == "admin"))
         r["target"] = t
+
+
+@api.get("/mod/{cid}/overview")
+async def mod_overview(cid: str, member: dict = Depends(current_member)):
+    c = await mod_community(cid, member)
+    reports = await db.reports.find({"community_id": cid, "status": "open"}, {"_id": 0}).sort("created_at", -1).to_list(200)
+    await populate_report_targets(reports, member)
     active = {"community_id": cid, "deleted": {"$ne": True}}
     pending_posts = await db.posts.find({**active, "publication_review": "pending"}, POST_PROJ).sort("created_at", 1).to_list(100)
     posts = await db.posts.find({**active, "publication_review": {"$nin": ["pending", "rejected"]}}, POST_PROJ).sort("created_at", -1).to_list(100)
@@ -1135,8 +1141,9 @@ async def dismiss_report(rid: str, member: dict = Depends(current_member)):
     if not r:
         raise HTTPException(404, "Not found")
     c = await mod_community(r["community_id"], member)
-    await db.reports.update_one({"id": rid}, {"$set": {"status": "dismissed"}})
-    await mod_log(c, member, "dismiss report", r["reason"])
+    changed = await db.reports.update_one({"id": rid, "status": "open"}, {"$set": {"status": "dismissed"}})
+    if changed.modified_count:
+        await mod_log(c, member, "dismiss report", r["reason"])
     return {"ok": True}
 
 class BanIn(BaseModel):
@@ -1279,6 +1286,15 @@ async def admin_stats(admin: dict = Depends(admin_only)):
             "pending_requests": await db.community_requests.count_documents({"status": "pending"}),
             "open_reports": await db.reports.count_documents({"status": "open"}),
 }
+
+@api.get("/admin/post-reports")
+async def admin_post_reports(skip: int = Query(0, ge=0), admin: dict = Depends(admin_only)):
+    reports = await db.reports.find(
+        {"status": "open", "target_type": "post"}, {"_id": 0},
+    ).sort([("created_at", DESCENDING), ("id", ASCENDING)]).skip(skip).limit(51).to_list(51)
+    page = reports[:50]
+    await populate_report_targets(page, admin)
+    return {"reports": page, "next_skip": skip + 50 if len(reports) > 50 else None}
 
 @api.get("/admin/requests")
 async def admin_requests(status: str = "pending", admin: dict = Depends(admin_only)):
