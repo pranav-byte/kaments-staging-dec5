@@ -81,6 +81,7 @@ export default function AccountForm({ mode }) {
               </div>
             </div>
           </div>
+          {!signup && <Link to="/forgot-password" className="block text-right text-sm font-semibold underline">Forgot password?</Link>}
           {verification && (
             <div className="space-y-3">
               <label className="block">

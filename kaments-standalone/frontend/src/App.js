@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import LocalAuthProvider, { useAuth } from "@/components/auth/LocalAuthProvider";
 import AccountForm from "@/components/auth/AccountForm";
+import PasswordResetForm from "@/components/auth/PasswordResetForm";
 import { MeProvider } from "@/context/MeContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { Toaster } from "@/components/ui/sonner";
@@ -38,6 +39,7 @@ function App() {
           <Routes>
             <Route path="/sign-in/*" element={<AuthShell><AccountForm key="sign-in" mode="sign-in" /></AuthShell>} />
             <Route path="/sign-up/*" element={<AuthShell><AccountForm key="sign-up" mode="sign-up" /></AuthShell>} />
+            <Route path="/forgot-password" element={<AuthShell><PasswordResetForm /></AuthShell>} />
             <Route element={<Layout />}>
               <Route path="/" element={<Home scope="home" />} />
               <Route path="/popular" element={<Home scope="all" />} />
