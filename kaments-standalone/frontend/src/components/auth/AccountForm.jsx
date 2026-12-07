@@ -99,7 +99,7 @@ export default function AccountForm({ mode }) {
           {notice && <p role="status" className="sr-only">{notice}</p>}
           {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
           <button type="submit" disabled={busy || !isLoaded} className="h-9 w-full rounded-md border border-[#111] bg-[#CCFF00] text-sm font-semibold disabled:opacity-60">
-            {busy ? "Please wait…" : verification ? "Verify and create account" : signup ? "Send verification code" : "Continue"}
+            {busy ? "Please wait…" : verification ? "Verify and create account" : signup ? "Register" : "Continue"}
           </button>
         </form>
       </div>

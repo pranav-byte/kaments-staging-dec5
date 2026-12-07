@@ -8,7 +8,7 @@ export default function AuthShell({ children }) {
         <Link to="/" data-testid="auth-logo-link" className="self-start bg-[#F6F3EB] border-2 border-[var(--k-edge)] rounded-xl px-3 py-1.5 shadow-[3px_3px_0_var(--k-shadow)]"><img src={LOGO} alt="Kaments" className="h-12 w-auto mix-blend-darken" /></Link>
         <div className="space-y-6">
           <h1 className="font-display text-5xl xl:text-6xl font-black tracking-tight leading-[0.95]">
-            Say it out loud.<br />Earn your <span className="bg-white text-[#111] border-2 border-[var(--k-edge)] rounded-xl px-3 shadow-[4px_4px_0_var(--k-shadow)]">Aura</span>.
+            Say it out loud.<br />Earn your <span className="bg-white text-[#111] border-2 border-[var(--k-edge)] rounded-xl px-3 shadow-[4px_4px_0_var(--k-shadow)]">Aura</span>
           </h1>
           <p className="text-lg max-w-md">Join communities, post, comment and vote. Request a community, own it, and pick your own moderators.</p>
         </div>

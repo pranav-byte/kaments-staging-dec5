@@ -1,5 +1,6 @@
 """Email/password accounts and revocable sessions for the existing Kaments API."""
 
+import base64
 import hashlib
 import hmac
 import logging
@@ -8,6 +9,7 @@ import secrets
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import requests
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -20,6 +22,7 @@ auth_router = APIRouter(prefix="/api/auth")
 SESSION_AGE = timedelta(days=7)
 SIGNUP_CODE_MINUTES = 10
 SIGNUP_CODE_ATTEMPTS = 5
+KAMENTS_LOGO = Path(__file__).resolve().parent.parent / "frontend" / "src" / "assets" / "kaments-logo.png"
 logger = logging.getLogger(__name__)
 
 
@@ -129,6 +132,36 @@ def signup_code_digest(challenge, code):
 
 
 def deliver_signup_code(api_key, sender, email, code):
+    html = f"""
+    <!doctype html>
+    <html lang="en">
+    <body style="margin:0;background:#F4F1E8;color:#111111;font-family:Arial,sans-serif;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+        <tr><td align="center" style="padding:32px 16px;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0"
+            style="max-width:480px;background:#FFFDF9;border:2px solid #111111;border-radius:16px;">
+            <tr><td align="center"
+              style="padding:20px;background:#CCFF00;border-bottom:2px solid #111111;border-radius:14px 14px 0 0;">
+              <img src="cid:kaments-logo" alt="Kaments" width="142" height="50"
+                style="display:block;color:#111111;font-size:24px;font-weight:bold;">
+            </td></tr>
+            <tr><td align="center" style="padding:28px 20px;">
+              <h1 style="margin:0 0 12px;font-size:24px;line-height:1.2;">Verify your email</h1>
+              <p style="margin:0 0 20px;font-size:16px;line-height:1.5;">Enter this code to finish creating your Kaments account.</p>
+              <table role="presentation" cellspacing="0" cellpadding="0">
+                <tr><td align="center" style="padding:12px 20px;background:#F4FFD1;border:2px solid #111111;border-radius:10px;">
+                  <strong style="font-family:monospace;font-size:32px;font-weight:700;letter-spacing:4px;">{code}</strong>
+                </td></tr>
+              </table>
+              <p style="margin:18px 0 8px;font-size:14px;">This code expires in {SIGNUP_CODE_MINUTES} minutes.</p>
+              <p style="margin:0;color:#57544F;font-size:13px;line-height:1.5;">If you did not request this code, you can ignore this email.</p>
+            </td></tr>
+          </table>
+        </td></tr>
+      </table>
+    </body>
+    </html>
+    """
     result = requests.post(
         "https://api.resend.com/emails",
         headers={"Authorization": f"Bearer {api_key}"},
@@ -136,6 +169,12 @@ def deliver_signup_code(api_key, sender, email, code):
             "from": sender,
             "to": [email],
             "subject": "Your Kaments verification code",
+            "html": html,
+            "attachments": [{
+                "filename": KAMENTS_LOGO.name,
+                "content": base64.b64encode(KAMENTS_LOGO.read_bytes()).decode("ascii"),
+                "content_id": "kaments-logo",
+            }],
             "text": (
                 f"Your Kaments verification code is {code}. "
                 f"It expires in {SIGNUP_CODE_MINUTES} minutes. "
