@@ -22,7 +22,7 @@ auth_router = APIRouter(prefix="/api/auth")
 SESSION_AGE = timedelta(days=7)
 SIGNUP_CODE_MINUTES = 10
 SIGNUP_CODE_ATTEMPTS = 5
-KAMENTS_LOGO = Path(__file__).resolve().parent.parent / "frontend" / "src" / "assets" / "kaments-logo.png"
+KAMENTS_LOGO = Path(__file__).resolve().parent / "assets" / "kaments-email-logo.png"
 logger = logging.getLogger(__name__)
 
 
