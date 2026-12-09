@@ -31,8 +31,6 @@ Add these variables in Render's **Environment** tab.
 | `ADMIN_INITIAL_PASSWORD` | Private 10–128 character password for the first administrator |
 | `RESEND_API_KEY` | Resend API key with sending access |
 | `RESEND_FROM_EMAIL` | Sender on a domain verified in Resend, such as `Kaments <accounts@example.com>` |
-| `MAILTRAP_API_KEY` | Optional Mailtrap transactional sending token used when Resend returns a sending limit |
-| `MAILTRAP_FROM_EMAIL` | Optional Mailtrap sender. Defaults to `RESEND_FROM_EMAIL`. Verify the sender's domain in Mailtrap. |
 | `APP_ENV` | `live` |
 
 Give your Atlas database user read/write access to `kaments`. Add your Render
@@ -58,6 +56,39 @@ accounts or import passwords. New sign-ups require a verification code that
 expires after 10 minutes. For local development, set the Resend variables in
 `backend/.env`. Resend's test sender `onboarding@resend.dev` only delivers
 to the email address on your Resend account.
+
+## Deploy on a VPS with Docker
+
+Use a fresh Atlas database for testing. Give the Atlas user read/write access
+to that database and add the VPS public outbound IP to the Atlas IP Access List.
+Create `.env.vps` on the VPS using Docker's `NAME=value` format, with the
+variables from the Render table above. Enter the values without shell quotes,
+and set `DB_NAME=kaments_vps_test` if using that database name. This file is
+ignored by Git and excluded from the Docker build.
+
+From the repository root on the VPS:
+
+```bash
+chmod 600 .env.vps
+docker build -t kaments:vps .
+docker run -d --name kaments --restart unless-stopped \
+  --env-file .env.vps -p 127.0.0.1:8000:8000 kaments:vps
+curl -fsS http://127.0.0.1:8000/healthz
+```
+
+Once startup completes, the health endpoint returns `{"status":"ok"}`.
+Use `docker logs kaments` to check startup errors.
+
+For a private browser test, run `ssh -N -L 8000:127.0.0.1:8000 user@your-vps`
+from your computer and open `http://localhost:8000`. Use the sign-in,
+registration, posting, and upload checks in the Render test section above.
+After the initial admin signs in, remove `ADMIN_INITIAL_PASSWORD` from
+`.env.vps`. Run `docker stop kaments` and `docker rm kaments`, then repeat
+the `docker run` command to load the updated environment.
+
+For public or Android testing, configure an HTTPS reverse proxy on the VPS
+to forward to `127.0.0.1:8000`. Use that HTTPS origin when building the
+Android app as described in [the Android README](mobile/README.md).
 
 ## Enable similar-post suggestions
 
@@ -85,7 +116,11 @@ through the Kaments API to authorized users.
 Sign in with two accounts in separate browser windows. From the first account,
 open the second user's profile, choose **Message**, then **Request DM**. Open
 **Messages** from the second account and accept the request. Both users can now
-send text messages. Block either account from the conversation page and confirm
+send text messages and use the paperclip to share an image, video, or document
+up to 200 MB per file. Open an image or video preview and download a document
+from the receiving account. Confirm that a third account cannot request a file
+link. DM attachments require the private R2 bucket and use links valid for 15
+minutes. Block either account from the conversation page and confirm
 that neither can send messages. Unblocking allows a new request. The other user
 must accept it before messaging can resume. Existing messages remain visible to
 the two participants. The feature uses MongoDB transactions, which require

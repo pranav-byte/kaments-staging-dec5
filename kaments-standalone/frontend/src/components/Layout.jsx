@@ -12,6 +12,7 @@ export default function Layout() {
   const loc = useLocation();
   useEffect(() => { setOpen(false); window.scrollTo(0, 0); }, [loc.pathname]);
   const { me } = useMe();
+  const messaging = loc.pathname === "/messages" || loc.pathname.startsWith("/messages/");
   const wide = loc.pathname.startsWith("/admin") || loc.pathname.startsWith("/mod");
   if (me && me.username_set === false && loc.pathname !== "/welcome") return <Navigate to="/welcome" replace />;
   if (loc.pathname === "/welcome") return (
@@ -29,8 +30,8 @@ export default function Layout() {
           <Sidebar />
         </SheetContent>
       </Sheet>
-      <div className="max-w-[1500px] mx-auto px-4 sm:px-6 lg:px-10 py-8 flex gap-8">
-        <aside className="hidden lg:block w-[280px] shrink-0">
+      <div className={`max-w-[1500px] mx-auto px-4 sm:px-6 lg:px-10 flex gap-8 ${messaging ? "py-4 sm:py-6" : "py-8"}`}>
+        <aside className={`hidden lg:block shrink-0 ${messaging ? "w-[210px] xl:w-[240px]" : "w-[280px]"}`}>
           <div className="sticky top-[96px] max-h-[calc(100vh-110px)] overflow-y-auto thin-scroll pr-3">
             <Sidebar />
           </div>
@@ -38,7 +39,7 @@ export default function Layout() {
         <main className="flex-1 min-w-0 pb-20 lg:pb-0">
           <Outlet />
         </main>
-        {!wide && (
+        {!wide && !messaging && (
           <aside className="hidden xl:block w-[340px] shrink-0">
             <div className="sticky top-[96px] max-h-[calc(100vh-110px)] overflow-y-auto thin-scroll pr-2 pb-2"><RightRail /></div>
           </aside>

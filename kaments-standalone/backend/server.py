@@ -754,6 +754,7 @@ async def me(member: dict = Depends(current_member)):
     moderating = await db.communities.find(q, {"_id": 0, "name": 1, "id": 1}).to_list(200)
     return public_user(member) | {"email": member.get("email"), "unread": unread, "moderating": moderating,
                                   "username_set": member.get("username_set", True),
+                                  "dm_enabled": member.get("dm_enabled", True),
                                   "is_moderator": bool(await db.communities.count_documents(team_query(member["user_id"])))}
 
 class MeIn(BaseModel):
@@ -762,6 +763,7 @@ class MeIn(BaseModel):
     bio: Optional[str] = Field(default=None, max_length=300)
     posts_public: Optional[bool] = None
     comments_public: Optional[bool] = None
+    dm_enabled: Optional[bool] = None
 
 @api.patch("/me")
 async def update_me(body: MeIn, member: dict = Depends(current_member)):

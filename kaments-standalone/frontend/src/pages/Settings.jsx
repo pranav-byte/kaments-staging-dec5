@@ -6,10 +6,10 @@ import { useMe } from "@/context/MeContext";
 import UsernameField from "@/components/UsernameField";
 import { useTheme } from "@/context/ThemeContext";
 
-const Toggle = ({ label, hint, checked, onChange, testid }) => (
+const Toggle = ({ label, hint, checked, onChange, testid, disabled }) => (
   <div className="flex items-center justify-between gap-4 py-4 border-b border-[var(--k-line)] last:border-0">
     <div><p className="font-semibold">{label}</p><p className="text-sm text-[var(--k-muted)]">{hint}</p></div>
-    <Switch checked={checked} onCheckedChange={onChange} data-testid={testid} className="data-[state=checked]:bg-[var(--k-ink)] border-2 border-[var(--k-edge)]" />
+    <Switch aria-label={label} checked={checked} onCheckedChange={onChange} disabled={disabled} data-testid={testid} className="data-[state=checked]:bg-[var(--k-ink)] border-2 border-[var(--k-edge)]" />
   </div>
 );
 
@@ -18,10 +18,19 @@ export default function Settings() {
   const { theme, setTheme } = useTheme();
   const [f, setF] = useState(null);
   const [nameOk, setNameOk] = useState(true);
+  const [savingDm, setSavingDm] = useState(false);
   useEffect(() => { if (me && !f) setF({ username: me.username, display_name: me.display_name || "", bio: me.bio || "" }); }, [me, f]);
   if (!me || !f) return <div className="card-flat h-52 animate-pulse" />;
   const save = async (body, msg = "Saved") => {
     try { await api.patch("/me", body); await refreshMe(); toast.success(msg); } catch (e) { toast.error(errMsg(e)); }
+  };
+  const saveDm = async (enabled) => {
+    setSavingDm(true);
+    try {
+      await save({ dm_enabled: enabled }, enabled ? "Direct messages turned on" : "Direct messages turned off");
+    } finally {
+      setSavingDm(false);
+    }
   };
   return (
     <div className="max-w-2xl space-y-7">
@@ -35,6 +44,8 @@ export default function Settings() {
       </section>
       <section className="card-brut p-6">
         <p className="eyebrow mb-1">Privacy</p>
+        <Toggle label="Direct messages" hint="Turn off to pause new message requests and messages. You can still read past conversations."
+          checked={me.dm_enabled !== false} onChange={saveDm} disabled={savingDm} testid="settings-dm-enabled-switch" />
         <Toggle label="Public post history" hint="Others can see the posts you've made on your profile." checked={me.posts_public}
           onChange={(v) => save({ posts_public: v }, v ? "Post history is public" : "Post history is private")} testid="settings-posts-public-switch" />
         <Toggle label="Public comment history" hint="Others can see the comments you've made on your profile." checked={me.comments_public}

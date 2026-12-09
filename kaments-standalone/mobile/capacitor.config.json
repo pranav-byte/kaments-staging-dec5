@@ -1,0 +1,9 @@
+{
+  "appId": "com.kaments.app",
+  "appName": "Kaments",
+  "webDir": "www",
+  "server": {
+    "hostname": "localhost",
+    "androidScheme": "https"
+  }
+}

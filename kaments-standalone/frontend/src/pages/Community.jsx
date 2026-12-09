@@ -77,7 +77,12 @@ export default function Community() {
   useCommunityTint(c?.color);
   if (err) return <div className="card-flat p-10 text-center" data-testid="community-not-found">Community not found.</div>;
   if (!c) return <div className="card-flat h-52 animate-pulse" />;
-  const tabs = [["posts", "Posts"], ["rules", `Rules${c.rules.length ? ` (${c.rules.length})` : ""}`], ["about", c.can_manage_team ? "About & team" : "About"]];
+  const tabs = [
+    ["posts", "Posts"],
+    ["games", "Games"],
+    ["rules", `Rules${c.rules.length ? ` (${c.rules.length})` : ""}`],
+    ["about", c.can_manage_team ? "About & team" : "About"],
+  ];
   return (
     <div className="space-y-7">
       <section className="card-brut overflow-hidden" data-testid="community-header">
@@ -101,12 +106,17 @@ export default function Community() {
         {c.owner_mode && <p className="px-6 pb-4 text-sm text-[var(--k-muted)]">Owner mode is on. Only the owner and moderators can post. Members can still comment.</p>}
       </section>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex p-1 rounded-full border-2 border-[var(--k-edge)] bg-[var(--k-card)]">
+        <div className="inline-flex flex-wrap p-1 rounded-full border-2 border-[var(--k-edge)] bg-[var(--k-card)]">
           {tabs.map(([k, l]) => <button key={k} data-active={tab === k} className="tab-k" onClick={() => setParams({ tab: k })} data-testid={`community-tab-${k}`}>{l}</button>)}
         </div>
         {tab === "posts" && <SortTabs sort={sort} setSort={setSort} />}
       </div>
       {tab === "posts" && <Feed community={c.name} sort={sort} />}
+      {tab === "games" && (
+        <div className="card-flat p-6 text-center text-[var(--k-muted)]" data-testid="community-games">
+          No games yet.
+        </div>
+      )}
       {tab === "rules" && <div className="max-w-3xl"><RulesCard c={c} onSaved={load} /></div>}
       {tab === "about" && <About c={c} reload={load} />}
     </div>

@@ -21,6 +21,7 @@ def init_storage():
         aws_secret_access_key=settings["R2_SECRET_ACCESS_KEY"],
         region_name="auto",
         config=Config(
+            signature_version="s3v4",
             s3={"addressing_style": "path"},
             request_checksum_calculation="when_required",
             response_checksum_validation="when_required",
@@ -33,6 +34,24 @@ def put_object(path: str, data: bytes, content_type: str) -> dict:
     client, bucket = init_storage()
     client.put_object(Bucket=bucket, Key=path, Body=data, ContentType=content_type)
     return {"path": path}
+
+
+def put_private_attachment(path, file, size, content_type, disposition):
+    client, bucket = init_storage()
+    client.put_object(
+        Bucket=bucket, Key=path, Body=file, ContentLength=size, ContentType=content_type,
+        ContentDisposition=disposition, CacheControl="private, no-store",
+    )
+
+
+def delete_private_attachment(path):
+    client, bucket = init_storage()
+    client.delete_object(Bucket=bucket, Key=path)
+
+
+def private_attachment_url(path):
+    client, bucket = init_storage()
+    return client.generate_presigned_url("get_object", Params={"Bucket": bucket, "Key": path}, ExpiresIn=900)
 
 
 def get_object(path: str) -> tuple[bytes, str]:
