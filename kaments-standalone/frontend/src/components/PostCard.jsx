@@ -101,9 +101,8 @@ export default function PostCard({ post: initial, full = false, onChanged, onUns
   const link = `/k/${post.community_name}/post/${post.id}`;
   const showContent = !post.mature || revealedPostId === post.id;
   const share = async () => {
-    const origin = process.env.REACT_APP_SHARE_ORIGIN || window.location.origin;
     try {
-      await navigator.clipboard.writeText(`${origin}${link}`);
+      await navigator.clipboard.writeText(`${window.location.origin}${link}`);
       toast.success("Link copied");
     } catch {
       toast.error("Could not copy the link");

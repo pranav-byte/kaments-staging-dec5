@@ -31,15 +31,16 @@ export const JoinButton = ({ c, onChange, className = "btn-ink !px-4 !py-1 text-
   );
 };
 
-export const Trending = ({ testid = "trending-communities" }) => {
+export const Trending = ({ testid = "trending-communities", requireNewMembers = false, limit = 5 }) => {
   const { communities } = useMe();
-  const [items, setItems] = useState([]);
+  const [items, setItems] = useState(null);
   useEffect(() => {
-    const load = () => api.get("/communities/trending").then((r) => setItems(r.data)).catch(() => {});
+    const load = () => api.get("/communities/trending", { params: { limit } }).then((r) => setItems(r.data)).catch(() => {});
     load();
     const t = setInterval(load, 60000);
     return () => clearInterval(t);
-  }, [communities]);
+  }, [communities, limit]);
+  const visibleItems = requireNewMembers ? items?.filter((c) => c.new_members > 0) : items;
   return (
     <section className="card-brut overflow-hidden" data-testid={testid}>
       <div className="bg-[#CCFF00] border-b-2 border-[var(--k-edge)] px-5 py-4">
@@ -47,18 +48,18 @@ export const Trending = ({ testid = "trending-communities" }) => {
           <TrendingUp size={20} strokeWidth={2.6} />
           <h3 className="font-display text-xl font-extrabold">Trending communities</h3>
         </div>
-        <p className="text-xs font-medium mt-0.5">Ranked by new members in the last 7 days</p>
       </div>
+      {requireNewMembers && visibleItems?.length === 0 && (
+        <p className="px-5 py-4 text-sm text-[var(--k-muted)]">No communities are trending yet.</p>
+      )}
       <ul>
-        {items.map((c, i) => (
+        {visibleItems?.map((c, i) => (
           <li key={c.id} data-testid={`${testid}-row-${c.name}`} className="flex items-center gap-3 px-5 py-3 border-b border-[var(--k-line)] last:border-0">
             <span className="font-mono-k text-xs text-[var(--k-muted)] w-6">{String(i + 1).padStart(2, "0")}</span>
             <CommunityIcon icon={c.icon} color={c.color} size={38} />
             <Link to={`/k/${c.name}`} className="flex-1 min-w-0 group">
               <p className="font-semibold truncate group-hover:underline">k/{c.name}</p>
-              <p className="text-xs text-[var(--k-muted)] truncate">{fmt(c.member_count)} {c.member_count === 1 ? "member" : "members"} {c.new_members > 0
-                ? <b className="text-[var(--k-green)] whitespace-nowrap" data-testid={`${testid}-growth-${c.name}`}>+{c.new_members} new · +{c.growth_pct}%</b>
-                : <span className="text-[#8a877e]">no new joins</span>}</p>
+              <p className="text-xs text-[var(--k-muted)] truncate">{fmt(c.member_count)} {c.member_count === 1 ? "member" : "members"}</p>
             </Link>
             <JoinButton c={c} />
           </li>

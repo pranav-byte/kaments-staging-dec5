@@ -86,9 +86,8 @@ After the initial admin signs in, remove `ADMIN_INITIAL_PASSWORD` from
 `.env.vps`. Run `docker stop kaments` and `docker rm kaments`, then repeat
 the `docker run` command to load the updated environment.
 
-For public or Android testing, configure an HTTPS reverse proxy on the VPS
-to forward to `127.0.0.1:8000`. Use that HTTPS origin when building the
-Android app as described in [the Android README](mobile/README.md).
+For public access, configure an HTTPS reverse proxy on the VPS to forward
+to `127.0.0.1:8000`.
 
 ## Enable similar-post suggestions
 

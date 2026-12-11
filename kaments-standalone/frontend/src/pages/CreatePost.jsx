@@ -6,6 +6,9 @@ import { api, errMsg, timeAgo } from "@/lib/api";
 import { useMe } from "@/context/MeContext";
 import MentionTextarea from "@/components/MentionTextarea";
 
+const MAX_POST_VIDEO_BYTES = 500_000_000;
+const MAX_POST_VIDEO_SECONDS = 600;
+
 const videoDuration = (file) => new Promise((resolve) => {
   const v = document.createElement("video");
   v.preload = "metadata";
@@ -26,8 +29,9 @@ const MediaPicker = ({ media, setMedia }) => {
       const fd = new FormData();
       fd.append("file", f);
       if (isVideo) {
+        if (f.size > MAX_POST_VIDEO_BYTES) { toast.error(`${f.name}: videos must be 500 MB or smaller`); continue; }
         const d = await videoDuration(f);
-        if (!d || d > 300) { toast.error(`${f.name}: videos must be 5 minutes or shorter`); continue; }
+        if (!(d > 0 && d <= MAX_POST_VIDEO_SECONDS)) { toast.error(`${f.name}: videos must be 10 minutes or shorter`); continue; }
         fd.append("duration", String(d));
       }
       try {
@@ -42,7 +46,7 @@ const MediaPicker = ({ media, setMedia }) => {
       <label className="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-[var(--k-edge)] rounded-2xl p-8 bg-[var(--k-paper)] cursor-pointer hover:bg-[var(--k-hover)] transition-colors" data-testid="media-dropzone">
         {busy ? <Loader2 className="animate-spin" /> : <ImagePlus size={28} />}
         <span className="font-semibold">{busy ? "Uploading..." : "Upload images or a video"}</span>
-        <span className="text-xs text-[var(--k-muted)]">JPG, PNG, GIF, WEBP up to 10MB · MP4, WEBM, MOV up to 5 min / 150MB · max 4 files</span>
+        <span className="text-xs text-[var(--k-muted)]">JPG, PNG, GIF, WEBP up to 10 MB · MP4, WEBM, MOV up to 10 min / 500 MB · max 4 files</span>
         <input type="file" multiple accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,video/quicktime" className="hidden" onChange={pick} data-testid="media-file-input" disabled={busy} />
       </label>
       {media.length > 0 && (

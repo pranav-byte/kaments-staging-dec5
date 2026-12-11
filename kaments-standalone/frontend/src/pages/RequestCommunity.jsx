@@ -8,7 +8,7 @@ const STATUS = {
 };
 
 export default function RequestCommunity() {
-  const [f, setF] = useState({ name: "", topic: "", description: "", reason: "" });
+  const [f, setF] = useState({ name: "", topic: "", description: "" });
   const [mine, setMine] = useState([]);
   const [busy, setBusy] = useState(false);
   const load = () => api.get("/community-requests/mine").then((r) => setMine(r.data));
@@ -16,7 +16,7 @@ export default function RequestCommunity() {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const submit = async () => {
     setBusy(true);
-    try { await api.post("/community-requests", f); toast.success("Request sent to admins"); setF({ name: "", topic: "", description: "", reason: "" }); load(); }
+    try { await api.post("/community-requests", f); toast.success("Request sent to admins"); setF({ name: "", topic: "", description: "" }); load(); }
     catch (e) { toast.error(errMsg(e)); }
     setBusy(false);
   };
@@ -39,7 +39,6 @@ export default function RequestCommunity() {
           </div>
         </div>
         <div><label className="label-k">Description</label><textarea className="input-brut min-h-[100px]" value={f.description} onChange={set("description")} placeholder="What is this community about?" data-testid="request-description-input" /></div>
-        <div><label className="label-k">Why is it needed? (optional)</label><textarea className="input-brut min-h-[80px]" value={f.reason} onChange={set("reason")} data-testid="request-reason-input" /></div>
         <div className="flex justify-end"><button className="btn-lime" disabled={busy || f.name.length < 3 || f.topic.length < 2 || f.description.length < 10} onClick={submit} data-testid="request-submit">Submit request</button></div>
       </div>
       <section className="space-y-3">

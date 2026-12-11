@@ -12,13 +12,15 @@ from typing import List, Literal, Optional
 
 import requests
 from dotenv import load_dotenv
-from fastapi.responses import FileResponse
+from botocore.exceptions import ClientError
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi import (APIRouter, Depends, FastAPI, File, Form, HTTPException, Query, Request,
-                     Response, UploadFile)
+                     UploadFile)
 from motor.motor_asyncio import AsyncIOMotorClient
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from pymongo import ASCENDING, DESCENDING, IndexModel, ReturnDocument
 from pymongo.errors import DuplicateKeyError, PyMongoError
+from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.cors import CORSMiddleware
 
@@ -26,11 +28,13 @@ ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
 try:  # launched as `backend.server` (the default)
+    from backend.comment_media import COMMENT_MEDIA_TYPES, MAX_COMMENT_MEDIA_BYTES, validate_comment_media
     from backend.direct_messages import init_messaging, messaging_router
     from backend.local_auth import auth_router, init_auth, require_user
     from backend.post_similarity import EMBEDDING_VERSION, check_similarity
     from backend.storage import get_object, init_storage, put_object
 except ModuleNotFoundError:  # launched from inside backend/ as `server`
+    from comment_media import COMMENT_MEDIA_TYPES, MAX_COMMENT_MEDIA_BYTES, validate_comment_media
     from direct_messages import init_messaging, messaging_router
     from local_auth import auth_router, init_auth, require_user
     from post_similarity import EMBEDDING_VERSION, check_similarity
@@ -64,6 +68,7 @@ INDEXES: dict[str, list[IndexModel]] = {
               IndexModel([("post_appeal.status", ASCENDING), ("post_appeal.submitted_at", ASCENDING)], name="appeal_queue"),
               IndexModel([("hot", DESCENDING)], name="hot"), IndexModel([("score", DESCENDING)], name="score")],
     "comments": [IndexModel([("id", ASCENDING)], name="id", unique=True),
+                 IndexModel([("media.url", ASCENDING)], name="media_url", sparse=True),
                  IndexModel([("post_id", ASCENDING)], name="post"),
                  IndexModel([("author_id", ASCENDING), ("created_at", DESCENDING)], name="a_created")],
     "votes": [IndexModel([("user_id", ASCENDING), ("target_id", ASCENDING)], name="ut", unique=True)],
@@ -315,7 +320,7 @@ async def list_communities(member: Optional[dict] = Depends(optional_member)):
     return await enrich_communities(items, member)
 
 @api.get("/communities/trending")
-async def trending(member: Optional[dict] = Depends(optional_member)):
+async def trending(member: Optional[dict] = Depends(optional_member), limit: int = Query(5, ge=1, le=10)):
     week = iso(now() - timedelta(days=7))
     joins = {r["_id"]: r["n"] async for r in db.memberships.aggregate([
         {"$match": {"joined_at": {"$gte": week}}},
@@ -327,7 +332,7 @@ async def trending(member: Optional[dict] = Depends(optional_member)):
         c["new_members"] = new
         c["growth_pct"] = round(new / before * 100) if before else (100 if new else 0)
     items.sort(key=lambda c: (c["new_members"], c["growth_pct"], c["member_count"], c["created_at"]), reverse=True)
-    return await enrich_communities(items[:5], member)
+    return await enrich_communities(items[:limit], member)
 
 @api.get("/communities/{name}")
 async def get_community(name: str, member: Optional[dict] = Depends(optional_member)):
@@ -368,51 +373,88 @@ async def leave(name: str, member: dict = Depends(current_member)):
 # ---------- uploads ----------
 IMAGE_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp"}
 VIDEO_TYPES = {"video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov"}
+MAX_POST_VIDEO_BYTES = 500_000_000
+MAX_POST_VIDEO_SECONDS = 600
 
 @api.post("/uploads")
-async def upload(file: UploadFile = File(...), duration: float = Form(0), member: dict = Depends(current_member)):
+async def upload(file: UploadFile = File(...), duration: float = Form(0),
+                 member: dict = Depends(current_member), for_comment: bool = Form(False)):
     ctype = file.content_type or ""
-    if ctype in IMAGE_TYPES:
-        kind, ext, limit = "image", IMAGE_TYPES[ctype], 10 * 1024 * 1024
+    if for_comment:
+        if ctype not in COMMENT_MEDIA_TYPES:
+            raise HTTPException(400, "Choose a PNG or WebP sticker, or a GIF")
+        kind, ext, limit, size_label = "image", IMAGE_TYPES[ctype], MAX_COMMENT_MEDIA_BYTES, "5 MB"
+    elif ctype in IMAGE_TYPES:
+        kind, ext, limit, size_label = "image", IMAGE_TYPES[ctype], 10 * 1024 * 1024, "10 MB"
     elif ctype in VIDEO_TYPES:
-        kind, ext, limit = "video", VIDEO_TYPES[ctype], 150 * 1024 * 1024
-        if duration <= 0 or duration > 300:
-            raise HTTPException(400, "Videos must be 5 minutes or shorter")
+        kind, ext, limit, size_label = "video", VIDEO_TYPES[ctype], MAX_POST_VIDEO_BYTES, "500 MB"
+        if not 0 < duration <= MAX_POST_VIDEO_SECONDS:
+            raise HTTPException(400, "Videos must be 10 minutes or shorter")
     else:
         raise HTTPException(400, "Only JPG, PNG, GIF, WEBP images or MP4, WEBM, MOV videos are allowed")
-    data = await file.read()
-    if len(data) > limit:
-        raise HTTPException(400, f"File too large (max {limit // (1024 * 1024)}MB)")
+    if file.size > limit:
+        raise HTTPException(413, f"File too large (max {size_label})")
+    if for_comment:
+        try:
+            await run_in_threadpool(validate_comment_media, file.file, ctype)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
     path = f"{APP_NAME}/uploads/{member['user_id']}/{uuid.uuid4()}.{ext}"
-    result = await run_in_threadpool(put_object, path, data, ctype)
-    doc = {"id": new_id(), "path": result["path"], "type": kind, "content_type": ctype, "size": len(data),
+    await run_in_threadpool(put_object, path, file.file, file.size, ctype)
+    doc = {"id": new_id(), "path": path, "type": kind, "content_type": ctype, "size": file.size,
            "duration": duration, "owner_id": member["user_id"], "is_deleted": False, "created_at": iso()}
+    if for_comment:
+        doc["for_comment"] = True
     await db.files.insert_one(dict(doc))
     return {"id": doc["id"], "type": kind, "url": f"/api/media/{doc['path']}"}
 
 @api.get("/media/{path:path}")
-async def media(path: str, member: Optional[dict] = Depends(optional_member)):
+async def media(path: str, request: Request, member: Optional[dict] = Depends(optional_member)):
     rec = await db.files.find_one({"path": path, "is_deleted": False}, {"_id": 0})
     if not rec:
         raise HTTPException(404, "File not found")
-    attachment = {"media.url": f"/api/media/{path}", "deleted": {"$ne": True}}
-    public = await db.posts.find_one({**attachment, "removed": {"$ne": True}}, {"_id": 1})
+    attachment = {"media.url": f"/api/media/{path}"}
+    visible = {"removed": {"$ne": True}, "deleted": {"$ne": True}}
+    if rec.get("for_comment"):
+        post_ids = await db.comments.distinct("post_id", {**attachment, **visible})
+        public = bool(post_ids and await db.posts.find_one(
+            {"id": {"$in": post_ids}, **visible, "publication_review": {"$nin": ["pending", "rejected"]}},
+            {"_id": 1},
+        ))
+    else:
+        public = await db.posts.find_one({**attachment, **visible}, {"_id": 1})
     if not public:
         allowed = bool(member and member["user_id"] == rec["owner_id"])
-        if member and not allowed:
-            for community_id in await db.posts.distinct("community_id", attachment):
+        if member and not allowed and not rec.get("for_comment"):
+            for community_id in await db.posts.distinct("community_id", {**attachment, "deleted": {"$ne": True}}):
                 community = await db.communities.find_one({"id": community_id, "archived": {"$ne": True}})
                 if community and is_mod(member, community):
                     allowed = True
                     break
         if not allowed:
             raise HTTPException(404, "File not found", headers={"Cache-Control": "private, no-store"})
+    byte_range = request.headers.get("range", "")
+    if not re.fullmatch(r"bytes=(?:[0-9]+-[0-9]*|-[0-9]+)", byte_range):
+        byte_range = None
     try:
-        data, _ = await run_in_threadpool(get_object, path)
+        obj = await run_in_threadpool(get_object, path, byte_range)
     except FileNotFoundError as exc:
         raise HTTPException(404, "File not found") from exc
-    cache_control = "public, no-cache" if public else "private, no-store"
-    return Response(content=data, media_type=rec["content_type"], headers={"Cache-Control": cache_control})
+    except ClientError as exc:
+        if exc.response.get("Error", {}).get("Code") != "InvalidRange":
+            raise
+        raise HTTPException(416, "Requested range not satisfiable",
+                            headers={"Content-Range": f"bytes */{rec['size']}"}) from exc
+    headers = {
+        "Cache-Control": "public, no-cache" if public else "private, no-store",
+        "Content-Length": str(obj["ContentLength"]),
+        "Accept-Ranges": "bytes",
+    }
+    if content_range := obj.get("ContentRange"):
+        headers["Content-Range"] = content_range
+    body = obj["Body"]
+    return StreamingResponse(body.iter_chunks(chunk_size=256 * 1024), status_code=206 if content_range else 200,
+                             media_type=rec["content_type"], headers=headers, background=BackgroundTask(body.close))
 
 # ---------- posts ----------
 class PostIn(BaseModel):
@@ -486,7 +528,7 @@ async def create_post(body: PostIn, member: dict = Depends(current_member)):
                                   "post_id": dup["id"], "created_at": dup["created_at"]})
     files = []
     if body.media_ids:
-        files = await db.files.find({"id": {"$in": body.media_ids}, "owner_id": member["user_id"],
+        files = await db.files.find({"id": {"$in": body.media_ids}, "owner_id": member["user_id"], "for_comment": {"$ne": True},
                                      "is_deleted": False}, {"_id": 0}).to_list(4)
         if len(files) != len(set(body.media_ids)):
             raise HTTPException(400, "One or more attachments are unavailable")
@@ -629,9 +671,20 @@ async def poll_vote(post_id: str, body: PollVoteIn, member: dict = Depends(curre
     return (await decorate_posts([p], member))[0]["poll"]
 
 # ---------- comments ----------
+class CustomSticker(BaseModel):
+    text: str = Field(min_length=1, max_length=24)
+    color: Literal["lime", "yellow", "mint", "peach", "pink", "lavender"]
+
+    @field_validator("text", mode="before")
+    @classmethod
+    def clean_text(cls, value):
+        return " ".join(value.split()) if isinstance(value, str) else value
+
 class CommentIn(BaseModel):
-    body: str = Field(min_length=1, max_length=10000)
+    body: str = Field(default="", max_length=10000)
     parent_id: Optional[str] = None
+    media_id: Optional[str] = None
+    sticker: Optional[Literal["Thanks", "LOL", "Yup", "Nope", "Nice", "Wow"] | CustomSticker] = None
 
 @api.get("/posts/{post_id}/comments")
 async def list_comments(post_id: str, member: Optional[dict] = Depends(optional_member)):
@@ -648,6 +701,9 @@ async def list_comments(post_id: str, member: Optional[dict] = Depends(optional_
         x["can_moderate"] = can_mod
         if x.get("removed") and not can_mod:
             x["body"] = "[removed by moderators]"
+        if x.get("removed") or x.get("deleted"):
+            x.pop("media", None)
+            x.pop("sticker", None)
     return items
 
 @api.post("/posts/{post_id}/comments")
@@ -657,6 +713,18 @@ async def add_comment(post_id: str, body: CommentIn, member: dict = Depends(curr
         raise HTTPException(404, "Post not found")
     if await db.bans.find_one({"community_id": post["community_id"], "user_id": member["user_id"]}):
         raise HTTPException(403, "You are banned from this community")
+    comment_text = body.body.strip()
+    if not comment_text and not body.media_id and not body.sticker:
+        raise HTTPException(400, "Enter a comment or attach a sticker or GIF")
+    if body.media_id and body.sticker:
+        raise HTTPException(400, "Choose one sticker or attachment")
+    media_file = None
+    if body.media_id:
+        media_file = await db.files.find_one({
+            "id": body.media_id, "owner_id": member["user_id"], "is_deleted": False, "for_comment": True,
+        })
+        if not media_file:
+            raise HTTPException(400, "Attachment is unavailable")
     depth, parent = 0, None
     if body.parent_id:
         parent = await db.comments.find_one({"id": body.parent_id, "post_id": post_id}, {"_id": 0})
@@ -665,15 +733,22 @@ async def add_comment(post_id: str, body: CommentIn, member: dict = Depends(curr
         depth = parent["depth"] + 1
     x = {"id": new_id(), "post_id": post_id, "community_id": post["community_id"], "community_name": post["community_name"],
          "post_title": post["title"], "parent_id": body.parent_id, "depth": depth, "author_id": member["user_id"],
-         "author_username": member["username"], "body": body.body.strip(), "score": 0, "upvotes": 0, "downvotes": 0,
+         "author_username": member["username"], "body": comment_text, "score": 0, "upvotes": 0, "downvotes": 0,
          "removed": False, "deleted": False, "created_at": iso()}
+    if media_file:
+        x["media"] = {"url": f"/api/media/{media_file['path']}",
+                      "kind": "gif" if media_file["content_type"] == "image/gif" else "sticker"}
+    if body.sticker:
+        x["sticker"] = body.sticker.model_dump() if isinstance(body.sticker, CustomSticker) else body.sticker
     await db.comments.insert_one(dict(x))
     await db.posts.update_one({"id": post_id}, {"$inc": {"comment_count": 1}})
     link = f"/k/{post['community_name']}/post/{post_id}"
     target = parent["author_id"] if parent else post["author_id"]
     if target != member["user_id"]:
         what = "replied to your comment" if parent else "commented on your post"
-        await notify(target, f"u/{member['username']} {what}: \"{x['body'][:80]}\"", link, "reply")
+        sticker_text = body.sticker.text if isinstance(body.sticker, CustomSticker) else body.sticker
+        preview = f'\"{comment_text[:80]}\"' if comment_text else sticker_text or "a sticker or GIF"
+        await notify(target, f"u/{member['username']} {what}: {preview}", link, "reply")
     await notify_mentions(x["body"], member, link, f"a comment in k/{post['community_name']}", skip={target})
     return x | {"my_vote": 0, "is_mine": True, "can_moderate": False}
 
@@ -950,6 +1025,23 @@ class AppearanceIn(BaseModel):
 
 class OwnerModeIn(BaseModel):
     enabled: bool
+
+class CommunityDescriptionIn(BaseModel):
+    description: str = Field(max_length=500)
+
+@api.put("/communities/{name}/description")
+async def put_community_description(name: str, body: CommunityDescriptionIn, member: dict = Depends(current_member)):
+    c = await community_by_name(name)
+    description = body.description.strip()
+    if len(description) < 10:
+        raise HTTPException(400, "Description must be at least 10 characters")
+    result = await db.communities.update_one(
+        {"id": c["id"], "owner_id": member["user_id"], "archived": {"$ne": True}},
+        {"$set": {"description": description}},
+    )
+    if not result.matched_count:
+        raise HTTPException(403, "Only the community owner can edit the description")
+    return {"description": description}
 
 @api.put("/communities/{name}/mature-posts")
 async def put_mature_posts(name: str, body: OwnerModeIn, member: dict = Depends(current_member)):

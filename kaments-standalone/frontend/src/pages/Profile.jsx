@@ -86,7 +86,7 @@ function ProfileContent({ username }) {
         : <div className="space-y-3">{items.map((c) => (
             <Link key={c.id} to={`/k/${c.community_name}/post/${c.post_id}`} className="card-flat p-4 block hover:bg-[var(--k-paper)]" data-testid={`profile-comment-${c.id}`}>
               <p className="text-xs text-[var(--k-muted)]">k/{c.community_name} · on "{c.post_title}" · {timeAgo(c.created_at)} · {c.score} points</p>
-              <p className="mt-1">{c.body}</p>
+              <p className="mt-1">{c.body || (typeof c.sticker === "string" ? c.sticker : c.sticker?.text) || (c.media?.kind === "gif" ? "GIF attachment" : c.media ? "Sticker attachment" : "")}</p>
             </Link>
           ))}</div>}
     </div>

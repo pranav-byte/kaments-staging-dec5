@@ -40,14 +40,55 @@ const CommunityPostingSetting = ({ name, setting, checked, label, description, r
   );
 };
 
-const About = ({ c, reload }) => (
-  <div className="grid md:grid-cols-2 gap-6">
+const CommunityAboutCard = ({ c, reload }) => {
+  const [draft, setDraft] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const save = async (event) => {
+    event.preventDefault();
+    const description = draft.trim();
+    if (description.length < 10 || saving) return;
+    setSaving(true);
+    try {
+      await api.put(`/communities/${c.name}/description`, { description });
+      await reload();
+      setDraft(null);
+      toast.success("Description updated");
+    } catch (error) {
+      toast.error(errMsg(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
     <div className="card-flat p-6 space-y-3">
-      <p className="eyebrow">About</p>
-      <p className="leading-relaxed">{c.description}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="eyebrow">About</p>
+        {c.is_owner && draft === null && (
+          <button type="button" className="btn-ghost" onClick={() => setDraft(c.description || "")}>Edit description</button>
+        )}
+      </div>
+      {c.is_owner && draft !== null ? (
+        <form className="space-y-3" onSubmit={save}>
+          <label className="label-k" htmlFor="community-description">Description</label>
+          <textarea id="community-description" className="input-brut min-h-[100px]" value={draft}
+            onChange={(event) => setDraft(event.target.value)} minLength={10} maxLength={500} required disabled={saving} />
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" className="btn-ghost" onClick={() => setDraft(null)} disabled={saving}>Cancel</button>
+            <button type="submit" className="btn-lime" disabled={saving || draft.trim().length < 10}>
+              {saving ? "Saving…" : "Save description"}
+            </button>
+          </div>
+        </form>
+      ) : <p className="leading-relaxed whitespace-pre-wrap">{c.description}</p>}
       <p className="text-sm text-[var(--k-muted)]">Topic: <b className="text-[var(--k-ink)]">{c.topic}</b></p>
       <p className="text-sm text-[var(--k-muted)]">Created {new Date(c.created_at).toLocaleDateString()}</p>
     </div>
+  );
+};
+
+const About = ({ c, reload }) => (
+  <div className="grid md:grid-cols-2 gap-6">
+    <CommunityAboutCard key={c.name} c={c} reload={reload} />
     <TeamManager key={c.name} name={c.name} onChange={reload} allowOwnerTransfer />
     <RulesCard c={c} onSaved={reload} />
     {c.can_manage_team && <AccentPicker c={c} onSaved={reload} />}
@@ -87,8 +128,8 @@ export default function Community() {
     <div className="space-y-7">
       <section className="card-brut overflow-hidden" data-testid="community-header">
         <div className="h-24 border-b-2 border-[var(--k-edge)]" style={{ background: `repeating-linear-gradient(135deg, ${c.color}, ${c.color} 18px, ${c.color}cc 18px, ${c.color}cc 36px)` }} />
-        <div className="px-6 pb-6 -mt-8 flex flex-wrap items-end gap-4">
-          <div className="bg-[var(--k-card)] rounded-full p-1"><CommunityIcon icon={c.icon} color={c.color} size={72} /></div>
+        <div className="px-6 pb-6 pt-3 flex flex-wrap items-end gap-4">
+          <div className="bg-[var(--k-card)] rounded-full p-1 -mt-11"><CommunityIcon icon={c.icon} color={c.color} size={72} /></div>
           <div className="flex-1 min-w-[200px]">
             <h1 className="font-display text-3xl sm:text-4xl font-black tracking-tight" data-testid="community-name">k/{c.name}</h1>
             <p className="text-[var(--k-muted)] text-sm flex items-center gap-3 flex-wrap">

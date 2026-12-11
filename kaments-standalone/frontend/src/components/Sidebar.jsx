@@ -18,7 +18,7 @@ const CommunityRow = ({ c }) => (
   </Link>
 );
 
-export default function Sidebar() {
+export default function Sidebar({ hideDirectory = false }) {
   const { me, communities, signedIn } = useMe();
   const joined = communities.filter((c) => c.joined);
   return (
@@ -40,10 +40,12 @@ export default function Sidebar() {
             : <p className="px-3 text-sm text-[var(--k-muted)]">Join a community to see it here.</p>}
         </div>
       )}
-      <div>
-        <p className="eyebrow px-3 mb-2">All communities</p>
-        {communities.map((c) => <CommunityRow key={c.id} c={c} />)}
-      </div>
+      {!hideDirectory && (
+        <div>
+          <p className="eyebrow px-3 mb-2">All communities</p>
+          {communities.map((c) => <CommunityRow key={c.id} c={c} />)}
+        </div>
+      )}
     </nav>
   );
 }

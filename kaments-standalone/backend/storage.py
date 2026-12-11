@@ -30,10 +30,9 @@ def init_storage():
     return client, settings["R2_BUCKET_NAME"]
 
 
-def put_object(path: str, data: bytes, content_type: str) -> dict:
+def put_object(path, file, size, content_type):
     client, bucket = init_storage()
-    client.put_object(Bucket=bucket, Key=path, Body=data, ContentType=content_type)
-    return {"path": path}
+    client.put_object(Bucket=bucket, Key=path, Body=file, ContentLength=size, ContentType=content_type)
 
 
 def put_private_attachment(path, file, size, content_type, disposition):
@@ -54,17 +53,12 @@ def private_attachment_url(path):
     return client.generate_presigned_url("get_object", Params={"Bucket": bucket, "Key": path}, ExpiresIn=900)
 
 
-def get_object(path: str) -> tuple[bytes, str]:
+def get_object(path: str, byte_range: str | None = None) -> dict:
     client, bucket = init_storage()
+    options = {"Range": byte_range} if byte_range else {}
     try:
-        response = client.get_object(Bucket=bucket, Key=path)
+        return client.get_object(Bucket=bucket, Key=path, **options)
     except ClientError as exc:
         if exc.response.get("Error", {}).get("Code") in {"NoSuchKey", "NotFound", "404"}:
             raise FileNotFoundError(path) from exc
         raise
-
-    body = response["Body"]
-    try:
-        return body.read(), response.get("ContentType", "application/octet-stream")
-    finally:
-        body.close()
